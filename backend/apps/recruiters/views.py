@@ -6,7 +6,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.accounts.permissions import IsRecruiter
+from apps.accounts.permissions import IsAnalystOrAdmin, IsRecruiter
 from apps.recruiters.models import RecruiterProfile
 from apps.recruiters.serializers import (
     RecruiterProfileSerializer,
@@ -41,3 +41,29 @@ class RecruiterMeView(APIView):
         serializer.is_valid(raise_exception=True)
         updated = serializer.update_profile(profile, serializer.validated_data)
         return Response(RecruiterProfileSerializer(updated).data)
+
+
+class DuplicateRecruiterClusterListView(APIView):
+    """Surface clustered duplicate/sockpuppet recruiter accounts to Fraud Analysts and Admins."""
+
+    permission_classes = [IsAnalystOrAdmin]
+
+    def get(self, request: Request) -> Response:
+        flagged = (
+            RecruiterProfile.objects.select_related("user", "company")
+            .filter(duplicate_cluster_id__isnull=False)
+            .order_by("duplicate_cluster_id", "-updated_at")
+        )
+        clusters: dict[str, list[dict]] = {}
+        for profile in flagged:
+            cid = str(profile.duplicate_cluster_id)
+            clusters.setdefault(cid, []).append(RecruiterProfileSerializer(profile).data)
+        return Response(
+            {
+                "cluster_count": len(clusters),
+                "clusters": [
+                    {"duplicate_cluster_id": cid, "profiles": members}
+                    for cid, members in clusters.items()
+                ],
+            }
+        )
