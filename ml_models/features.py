@@ -23,6 +23,11 @@ class TextLemmatizeTransformer(BaseEstimator, TransformerMixin):
     def transform(self, X: Iterable[str | None]) -> list[str]:
         return lemmatize_batch(X)
 
+    def get_feature_names_out(self, input_features: object = None) -> np.ndarray:
+        if input_features is not None:
+            return np.asarray(input_features, dtype=object)
+        return np.asarray(["text"], dtype=object)
+
 
 class NLPNumericTransformer(BaseEstimator, TransformerMixin):
     """Extract ordered Module 3 numeric NLP signals as a 2D float matrix."""
