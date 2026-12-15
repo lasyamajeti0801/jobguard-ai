@@ -1,9 +1,16 @@
-"""Service layer for analyzing submitted job postings."""
+"""Service layer orchestrating all Module 2 job posting analyzers."""
 
 from __future__ import annotations
 
 from typing import Any
 
+from apps.jobs.analyzers.company_analyzer import analyze_company_info
+from apps.jobs.analyzers.completeness import compute_completeness_score
+from apps.jobs.analyzers.contact_extractor import extract_contacts_and_keywords
+from apps.jobs.analyzers.employment_analyzer import analyze_employment_type
+from apps.jobs.analyzers.location_analyzer import analyze_location_consistency
+from apps.jobs.analyzers.salary_analyzer import analyze_salary
+from apps.jobs.analyzers.title_analyzer import analyze_job_title
 from apps.jobs.models import JobPosting
 
 RESPONSIBLE_AI_DISCLAIMER = (
@@ -13,26 +20,57 @@ RESPONSIBLE_AI_DISCLAIMER = (
 
 
 def evaluate_job_posting(job: JobPosting) -> JobPosting:
-    """Run available job posting analyzers and persist completeness & consistency flags."""
-    flags: dict[str, Any] = {
-        "has_company_name": bool(job.company_name.strip()),
-        "has_salary_range": job.salary_min is not None or job.salary_max is not None,
-        "has_location": bool(job.location.strip()) or job.is_remote,
-        "indicators": [],
-    }
-    present_fields = sum(
-        1
-        for val in [
-            job.title.strip(),
-            job.company_name.strip(),
-            job.description.strip(),
-            job.requirements.strip(),
-            job.location.strip() or ("Remote" if job.is_remote else ""),
-            job.salary_min or job.salary_max,
-        ]
-        if val
+    """Run all structural, consistency, contact, and completeness analyzers on a JobPosting."""
+    title_res = analyze_job_title(job.title, job.description)
+    company_res = analyze_company_info(job.company_name, job.company_profile, job.contact_email)
+    salary_res = analyze_salary(
+        job.salary_min,
+        job.salary_max,
+        job.salary_currency,
+        job.title,
+        job.employment_type,
+        job.description,
     )
-    job.completeness_score = round((present_fields / 6.0) * 100.0, 2)
+    emp_res = analyze_employment_type(job.employment_type, job.title, job.description, job.requirements)
+    loc_res = analyze_location_consistency(job.location, job.is_remote, job.description)
+    contact_res = extract_contacts_and_keywords(
+        "\n".join([job.title, job.description, job.requirements, job.contact_email, job.contact_phone])
+    )
+    completeness_res = compute_completeness_score(job)
+
+    all_indicators: list[str] = (
+        title_res["flags"]
+        + company_res["flags"]
+        + salary_res["flags"]
+        + emp_res["flags"]
+        + loc_res["flags"]
+        + contact_res["flags"]
+    )
+    structural_risk = round(
+        min(
+            1.0,
+            0.20 * title_res["title_risk_score"]
+            + 0.20 * company_res["company_risk_score"]
+            + 0.15 * salary_res["salary_risk_score"]
+            + 0.15 * emp_res["employment_risk_score"]
+            + 0.10 * loc_res["location_risk_score"]
+            + 0.20 * contact_res["contact_risk_score"],
+        ),
+        3,
+    )
+
+    flags: dict[str, Any] = {
+        "structural_risk_score": structural_risk,
+        "indicators": sorted(set(all_indicators)),
+        "title": title_res,
+        "company": company_res,
+        "salary": salary_res,
+        "employment": emp_res,
+        "location": loc_res,
+        "contacts": contact_res,
+        "completeness": completeness_res,
+    }
+    job.completeness_score = completeness_res["completeness_score"]
     job.consistency_flags = flags
     job.save(update_fields=["completeness_score", "consistency_flags"])
     return job
