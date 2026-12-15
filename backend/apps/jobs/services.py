@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from apps.analysis.scam_detectors.aggregator import classify_scam_typologies
 from apps.jobs.analyzers.company_analyzer import analyze_company_info
 from apps.jobs.analyzers.completeness import compute_completeness_score
 from apps.jobs.analyzers.contact_extractor import extract_contacts_and_keywords
@@ -38,6 +39,14 @@ def evaluate_job_posting(job: JobPosting) -> JobPosting:
         "\n".join([job.title, job.description, job.requirements, job.contact_email, job.contact_phone])
     )
     completeness_res = compute_completeness_score(job)
+    scam_res = classify_scam_typologies(
+        "\n".join([job.description, job.requirements]),
+        title=job.title,
+        salary_min=float(job.salary_min) if job.salary_min is not None else None,
+        salary_max=float(job.salary_max) if job.salary_max is not None else None,
+        currency=job.salary_currency,
+        employment_type=job.employment_type,
+    )
     url_res = (
         score_url_risk(
             raw_url=job.application_url,
@@ -79,6 +88,7 @@ def evaluate_job_posting(job: JobPosting) -> JobPosting:
         "location": loc_res,
         "contacts": contact_res,
         "completeness": completeness_res,
+        "scam_typology": scam_res,
         "url_check": url_res,
     }
     job.completeness_score = completeness_res["completeness_score"]
