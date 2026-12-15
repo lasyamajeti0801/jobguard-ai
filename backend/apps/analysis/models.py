@@ -98,3 +98,67 @@ class ScoringConfig(models.Model):
             f"ScoringConfig(thresholds={self.threshold_low_max}/"
             f"{self.threshold_moderate_max}/{self.threshold_suspicious_max}/{self.threshold_high_max})"
         )
+
+
+class AnalysisResult(models.Model):
+    """Persisted multi-modal risk assessment and immutable scoring config snapshot."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    job = models.ForeignKey(
+        "jobs.JobPosting",
+        on_delete=models.CASCADE,
+        related_name="analysis_results",
+    )
+    model_version = models.ForeignKey(
+        ModelVersion,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="analysis_results",
+    )
+    nlp_features = models.JSONField(default=dict, blank=True)
+    ml_scores = models.JSONField(default=dict, blank=True)
+    dl_score = models.FloatField(null=True, blank=True)
+    recruiter_risk_score = models.FloatField(null=True, blank=True)
+    url_risk_score = models.FloatField(null=True, blank=True)
+    final_risk_score = models.FloatField(db_index=True)
+    risk_band = models.CharField(max_length=30, db_index=True)
+    confidence = models.FloatField(default=0.0)
+    uncertainty = models.FloatField(default=1.0)
+    scam_categories = models.JSONField(default=list, blank=True)
+    config_snapshot = models.JSONField(default=dict, blank=True)
+    disclaimer = models.TextField(default="")
+    created_at = models.DateTimeField(default=timezone.now, editable=False, db_index=True)
+
+    class Meta:
+        db_table = "analysis_result"
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["risk_band", "-created_at"], name="idx_analysis_band_created"),
+        ]
+
+    def __str__(self) -> str:
+        return f"AnalysisResult({self.job_id}, {self.final_risk_score}, {self.risk_band})"
+
+
+class XAIExplanation(models.Model):
+    """Persisted XAI explanation artifacts linked 1:1 to an AnalysisResult."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    analysis = models.OneToOneField(
+        AnalysisResult,
+        on_delete=models.CASCADE,
+        related_name="xai_explanation",
+    )
+    shap_top_features = models.JSONField(default=list, blank=True)
+    lime_token_weights = models.JSONField(default=list, blank=True)
+    highlighted_sentences = models.JSONField(default=list, blank=True)
+    counterfactuals = models.JSONField(default=list, blank=True)
+    human_summary = models.TextField(blank=True, default="")
+    created_at = models.DateTimeField(default=timezone.now, editable=False)
+
+    class Meta:
+        db_table = "analysis_xai_explanation"
+
+    def __str__(self) -> str:
+        return f"XAIExplanation({self.analysis_id})"
