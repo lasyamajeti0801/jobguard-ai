@@ -4,6 +4,7 @@ from rest_framework import serializers
 
 from apps.analysis.models import ScoringConfig
 from apps.analysis.risk_bands import ThresholdConfig
+from apps.jobs.models import EmploymentType
 
 
 class ScamTypologyRequestSerializer(serializers.Serializer):
@@ -50,3 +51,21 @@ class ScoringConfigSerializer(serializers.ModelSerializer):
                     {"ensemble_weights": "Weights must be non-negative with a positive sum."}
                 )
         return attrs
+
+
+class RealtimeScoreRequestSerializer(serializers.Serializer):
+    title = serializers.CharField(max_length=255, required=True)
+    company_name = serializers.CharField(max_length=200, required=False, allow_blank=True, default="")
+    company_profile = serializers.CharField(required=False, allow_blank=True, default="")
+    description = serializers.CharField(required=True, allow_blank=False)
+    requirements = serializers.CharField(required=False, allow_blank=True, default="")
+    benefits = serializers.CharField(required=False, allow_blank=True, default="")
+    salary_min = serializers.DecimalField(max_digits=12, decimal_places=2, required=False, allow_null=True)
+    salary_max = serializers.DecimalField(max_digits=12, decimal_places=2, required=False, allow_null=True)
+    salary_currency = serializers.CharField(max_length=10, required=False, default="USD")
+    employment_type = serializers.ChoiceField(choices=EmploymentType.choices, required=False, default=EmploymentType.UNKNOWN)
+    location = serializers.CharField(max_length=200, required=False, allow_blank=True, default="")
+    is_remote = serializers.BooleanField(required=False, default=False)
+    contact_email = serializers.CharField(max_length=255, required=False, allow_blank=True, default="")
+    contact_phone = serializers.CharField(max_length=50, required=False, allow_blank=True, default="")
+    application_url = serializers.CharField(max_length=1000, required=False, allow_blank=True, default="")
