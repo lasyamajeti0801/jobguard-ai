@@ -7,15 +7,22 @@ import io
 from typing import Any
 
 from django.db.models import Q, QuerySet
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.renderers import JSONRenderer
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.models import UserRole
 from apps.accounts.permissions import IsJobSeeker, IsOwnerOrAnalystOrAdmin
+from apps.analysis.xai.report_export import (
+    PDFBinaryRenderer,
+    build_xai_explanation_bundle,
+    render_xai_pdf_bytes,
+)
 from apps.jobs.models import BulkJobBatch, JobPosting, SavedJob
 from apps.jobs.serializers import (
     BulkJobBatchSerializer,
@@ -71,6 +78,26 @@ class JobDetailView(APIView):
         job = get_object_or_404(JobPosting, id=job_id)
         self.check_object_permissions(request, job)
         return Response(JobPostingDetailSerializer(job).data, status=status.HTTP_200_OK)
+
+
+class JobXAIReportView(APIView):
+    """Downloadable XAI explanation report in JSON or PDF format."""
+
+    permission_classes = [IsAuthenticated, IsOwnerOrAnalystOrAdmin]
+    owner_field = "submitted_by"
+    renderer_classes = [JSONRenderer, PDFBinaryRenderer]
+
+    def get(self, request: Request, job_id: str) -> Response | HttpResponse:
+        job = get_object_or_404(JobPosting, id=job_id)
+        self.check_object_permissions(request, job)
+        bundle = build_xai_explanation_bundle(job)
+        export_fmt = request.query_params.get("format", "json").strip().lower()
+        if export_fmt == "pdf":
+            pdf_bytes = render_xai_pdf_bytes(bundle)
+            response = HttpResponse(pdf_bytes, content_type="application/pdf")
+            response["Content-Disposition"] = f'attachment; filename="jobguard-report-{job.id}.pdf"'
+            return response
+        return Response(bundle, status=status.HTTP_200_OK)
 
 
 class SavedJobToggleView(APIView):

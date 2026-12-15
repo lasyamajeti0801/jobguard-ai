@@ -8,6 +8,7 @@ from apps.jobs.views import (
     JobAnalyzeView,
     JobDetailView,
     JobListView,
+    JobXAIReportView,
     SavedJobListView,
     SavedJobToggleView,
 )
@@ -19,5 +20,6 @@ urlpatterns = [
     path("saved/", SavedJobListView.as_view(), name="jobs-saved-list"),
     path("", JobListView.as_view(), name="jobs-list"),
     path("<uuid:job_id>/", JobDetailView.as_view(), name="jobs-detail"),
+    path("<uuid:job_id>/report/", JobXAIReportView.as_view(), name="jobs-xai-report"),
     path("<uuid:job_id>/save/", SavedJobToggleView.as_view(), name="jobs-save-toggle"),
 ]
