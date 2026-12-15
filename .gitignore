@@ -1,0 +1,62 @@
+# Python / Django
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+.venv/
+ENV/
+backend/.venv/
+*.egg-info/
+.installed.cfg
+*.egg
+db.sqlite3
+db.sqlite3-journal
+backend/media/
+backend/staticfiles/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Node / Frontend
+node_modules/
+frontend/node_modules/
+frontend/dist/
+frontend/build/
+.vite/
+*.local
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+
+# ML Artifacts & Raw Restricted Datasets
+ml_models/artifacts/*.pkl
+ml_models/artifacts/*.joblib
+ml_models/artifacts/*.pt
+ml_models/artifacts/*.bin
+ml_models/checkpoints/
+datasets/raw/
+datasets/external/
+*.parquet
+*.h5
+
+# Reports & Playwright
+playwright-report/
+test-results/
+reports/generated/
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
