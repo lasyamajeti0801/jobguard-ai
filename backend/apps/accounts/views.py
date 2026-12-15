@@ -2,17 +2,21 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timezone as dt_timezone
+
 from django.core import signing
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.exceptions import TokenError
+from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenRefreshView
 
-from apps.accounts.models import User
+from apps.accounts.models import User, UserSession
 from apps.accounts.serializers import (
     LoginSerializer,
     LogoutSerializer,
@@ -21,6 +25,7 @@ from apps.accounts.serializers import (
     RegisterSerializer,
     ResendVerificationSerializer,
     UserSerializer,
+    UserSessionSerializer,
     VerifyEmailSerializer,
 )
 from apps.accounts.tokens import (
@@ -29,6 +34,13 @@ from apps.accounts.tokens import (
     verify_email_verification_token,
     verify_password_reset_token,
 )
+
+
+def _get_client_ip(request: Request) -> str:
+    forwarded = request.META.get("HTTP_X_FORWARDED_FOR", "")
+    if forwarded:
+        return forwarded.split(",")[0].strip()[:64]
+    return (request.META.get("REMOTE_ADDR") or "")[:64]
 
 
 class RegisterView(APIView):
@@ -51,7 +63,7 @@ class RegisterView(APIView):
 
 
 class LoginView(APIView):
-    """Issue JWT access and rotating refresh tokens."""
+    """Issue JWT access and rotating refresh tokens and record active session."""
 
     permission_classes = [AllowAny]
 
@@ -59,10 +71,19 @@ class LoginView(APIView):
         serializer = LoginSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         payload = serializer.validated_data
+        expires_at = datetime.fromtimestamp(payload["exp"], tz=dt_timezone.utc)
+        session = UserSession.objects.create(
+            user=payload["user"],
+            jti=payload["jti"],
+            ip_address=_get_client_ip(request),
+            user_agent=(request.META.get("HTTP_USER_AGENT") or "")[:500],
+            expires_at=expires_at,
+        )
         return Response(
             {
                 "access": payload["access"],
                 "refresh": payload["refresh"],
+                "session_id": str(session.id),
                 "user": UserSerializer(payload["user"]).data,
             },
             status=status.HTTP_200_OK,
@@ -70,13 +91,38 @@ class LoginView(APIView):
 
 
 class RotatingTokenRefreshView(TokenRefreshView):
-    """Rotate refresh token and blacklist the prior token."""
+    """Rotate refresh token, blacklist prior token, and enforce UserSession revocation."""
 
     permission_classes = [AllowAny]
 
+    def post(self, request: Request, *args: object, **kwargs: object) -> Response:
+        raw_refresh = request.data.get("refresh", "")
+        old_jti = None
+        if isinstance(raw_refresh, str) and raw_refresh.strip():
+            try:
+                old_token = RefreshToken(raw_refresh)
+                old_jti = str(old_token["jti"])
+                session = UserSession.objects.filter(jti=old_jti).first()
+                if session and session.revoked_at is not None:
+                    return Response(
+                        {"detail": "Session has been revoked."},
+                        status=status.HTTP_401_UNAUTHORIZED,
+                    )
+            except TokenError:
+                pass
+
+        response = super().post(request, *args, **kwargs)
+        if response.status_code == 200 and old_jti and "refresh" in response.data:
+            new_token = RefreshToken(response.data["refresh"])
+            UserSession.objects.filter(jti=old_jti, revoked_at__isnull=True).update(
+                jti=str(new_token["jti"]),
+                expires_at=datetime.fromtimestamp(int(new_token["exp"]), tz=dt_timezone.utc),
+            )
+        return response
+
 
 class LogoutView(APIView):
-    """Revoke refresh token on logout."""
+    """Revoke refresh token and associated UserSession on logout."""
 
     permission_classes = [IsAuthenticated]
 
@@ -85,13 +131,47 @@ class LogoutView(APIView):
         serializer.is_valid(raise_exception=True)
         try:
             token = RefreshToken(serializer.validated_data["refresh"])
+            jti = str(token["jti"])
             token.blacklist()
+            UserSession.objects.filter(user=request.user, jti=jti, revoked_at__isnull=True).update(
+                revoked_at=timezone.now()
+            )
         except TokenError:
             return Response(
                 {"detail": "Invalid or already blacklisted refresh token."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         return Response({"message": "Logged out successfully."}, status=status.HTTP_200_OK)
+
+
+class SessionListView(APIView):
+    """List active and recent sessions for the authenticated user."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request: Request) -> Response:
+        sessions = UserSession.objects.filter(user=request.user)
+        return Response(UserSessionSerializer(sessions, many=True).data, status=status.HTTP_200_OK)
+
+
+class SessionRevokeView(APIView):
+    """Revoke a specific session belonging to the authenticated user."""
+
+    permission_classes = [IsAuthenticated]
+
+    def delete(self, request: Request, session_id: str) -> Response:
+        session = UserSession.objects.filter(id=session_id, user=request.user).first()
+        if session is None:
+            return Response({"detail": "Session not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        if session.revoked_at is None:
+            session.revoked_at = timezone.now()
+            session.save(update_fields=["revoked_at"])
+            outstanding = OutstandingToken.objects.filter(jti=session.jti).first()
+            if outstanding:
+                BlacklistedToken.objects.get_or_create(token=outstanding)
+
+        return Response({"message": "Session revoked."}, status=status.HTTP_200_OK)
 
 
 class VerifyEmailView(APIView):

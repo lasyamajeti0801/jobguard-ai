@@ -10,6 +10,8 @@ from apps.accounts.views import (
     RegisterView,
     ResendVerificationView,
     RotatingTokenRefreshView,
+    SessionListView,
+    SessionRevokeView,
     VerifyEmailView,
 )
 
@@ -22,4 +24,6 @@ urlpatterns = [
     path("resend-verification/", ResendVerificationView.as_view(), name="auth-resend-verification"),
     path("password-reset/", PasswordResetRequestView.as_view(), name="auth-password-reset"),
     path("password-reset/confirm/", PasswordResetConfirmView.as_view(), name="auth-password-reset-confirm"),
+    path("sessions/", SessionListView.as_view(), name="auth-session-list"),
+    path("sessions/<uuid:session_id>/", SessionRevokeView.as_view(), name="auth-session-revoke"),
 ]

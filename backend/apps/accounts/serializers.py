@@ -10,7 +10,7 @@ from rest_framework import serializers
 from rest_framework.exceptions import AuthenticationFailed
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from apps.accounts.models import User, UserRole
+from apps.accounts.models import User, UserRole, UserSession
 
 ALLOWED_PUBLIC_ROLES = {UserRole.JOB_SEEKER, UserRole.RECRUITER}
 
@@ -92,6 +92,7 @@ class LoginSerializer(serializers.Serializer):
             "access": str(refresh.access_token),
             "refresh": str(refresh),
             "jti": str(refresh["jti"]),
+            "exp": int(refresh["exp"]),
         }
 
 
@@ -133,3 +134,22 @@ class PasswordResetConfirmSerializer(serializers.Serializer):
     def validate_new_password(self, value: str) -> str:
         validate_password(value)
         return value
+
+
+class UserSessionSerializer(serializers.ModelSerializer):
+    """Expose user session metadata without sensitive token secrets."""
+
+    is_active = serializers.BooleanField(read_only=True)
+
+    class Meta:
+        model = UserSession
+        fields = [
+            "id",
+            "ip_address",
+            "user_agent",
+            "expires_at",
+            "revoked_at",
+            "is_active",
+            "created_at",
+        ]
+        read_only_fields = fields
