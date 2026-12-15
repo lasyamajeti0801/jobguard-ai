@@ -1,0 +1,646 @@
+# 200-Task GitHub Backlog & Acceptance Criteria
+## JobGuard AI (Modules 1–20, 10 Tasks per Module)
+
+Each task corresponds to a standalone GitHub issue, a dedicated feature/test/docs branch, meaningful commits, and an independently reviewable Pull Request.
+
+---
+
+## Module 1: Authentication and Authorization (Issues #001–#010)
+- **#001** `feat/001-custom-user-model` — **Custom User Model & Role Enum**
+  - *Deliverable:* UUID-based `User` model with `JOB_SEEKER`, `RECRUITER`, `FRAUD_ANALYST`, `ADMIN` roles.
+  - *Acceptance Criteria:* Migrations apply cleanly on SQLite & PostgreSQL; unit tests verify role validation and email uniqueness.
+- **#002** `feat/002-user-registration-api` — **User Registration Endpoint & Password Validation**
+  - *Deliverable:* `POST /api/v1/auth/register/` restricting public signup to `JOB_SEEKER`/`RECRUITER` with strong password rules.
+  - *Acceptance Criteria:* Rejects weak passwords and admin-role self-escalation (400/403); returns sanitized user payload (no password hash).
+- **#003** `feat/003-jwt-login-refresh` — **JWT Login & Rotating Refresh Tokens**
+  - *Deliverable:* SimpleJWT authentication with token rotation and blacklisting on logout.
+  - *Acceptance Criteria:* Valid credentials issue access + refresh JWTs; expired/blacklisted tokens return 401; tested via Pytest.
+- **#004** `feat/004-email-verification` — **Signed Token Email Verification**
+  - *Deliverable:* Token generator and `POST /api/v1/auth/verify-email/` endpoint.
+  - *Acceptance Criteria:* Valid token flips `is_email_verified=True`; expired/tampered token fails cleanly with 400.
+- **#005** `feat/005-password-reset-flow` — **Password Reset Request & Confirmation**
+  - *Deliverable:* Time-limited password reset endpoints without email enumeration leakage.
+  - *Acceptance Criteria:* Unknown emails return generic 200 response; valid token updates password and invalidates older tokens.
+- **#006** `feat/006-rbac-permission-classes` — **DRF Role-Based Permission Classes**
+  - *Deliverable:* Reusable `IsJobSeeker`, `IsRecruiter`, `IsFraudAnalyst`, `IsAdmin` DRF permission classes.
+  - *Acceptance Criteria:* Matrix tests verify all 4 roles receive 200/403 accurately on protected routes.
+- **#007** `feat/007-session-management` — **Active Session Tracking & Revocation**
+  - *Deliverable:* `UserSession` tracking per login and `GET/DELETE /api/v1/auth/sessions/`.
+  - *Acceptance Criteria:* Revoking a session blocks subsequent refresh calls for that session JTI.
+- **#008** `feat/008-login-activity-history` — **Login Activity Audit Trail**
+  - *Deliverable:* `LoginActivity` recording IP, user-agent, timestamp, success/failure reason, plus `GET /api/v1/auth/login-history/`.
+  - *Acceptance Criteria:* Both failed and successful logins are logged; users can only view their own history.
+- **#009** `feat/009-security-settings-profile` — **Account Security Settings & Profile API**
+  - *Deliverable:* `GET/PATCH /api/v1/auth/me/` for profile, password change, and security preferences.
+  - *Acceptance Criteria:* Password change requires current password; role field cannot be self-modified.
+- **#010** `test/010-auth-integration-suite` — **Comprehensive Auth & RBAC Integration Tests**
+  - *Deliverable:* Full Pytest suite covering registration, JWT lifecycle, session revocation, and RBAC isolation.
+  - *Acceptance Criteria:* >95% coverage on `apps.accounts` with zero failing tests in CI.
+
+## Module 2: Job Posting Analysis (Issues #011–#020)
+- **#011** `feat/011-job-posting-model` — **JobPosting & BulkBatch Models**
+  - *Deliverable:* Database models and serializers for job postings and batch ingestion.
+  - *Acceptance Criteria:* Schema matches `DATABASE_SCHEMA.md`; constraints and indexes migrate cleanly.
+- **#012** `feat/012-manual-job-submission` — **Manual Job Description Submission API**
+  - *Deliverable:* `POST /api/v1/jobs/analyze/` accepting full structured and unstructured job fields.
+  - *Acceptance Criteria:* Persists posting and returns structured analysis payload with 201 status.
+- **#013** `feat/013-job-title-analysis` — **Job Title Anomaly & Clickbait Analyzer**
+  - *Deliverable:* Rule + semantic consistency scorer comparing title seniority/role against description text.
+  - *Acceptance Criteria:* Flags clickbait income claims ("Earn $5000/week no skills") in unit tests.
+- **#014** `feat/014-company-info-analysis` — **Company Profile Completeness & Verification Check**
+  - *Deliverable:* Analyzer evaluating company name specificity, missing profile text, and generic placeholder names.
+  - *Acceptance Criteria:* Assigns risk penalty when company profile is absent or uses known generic scam patterns.
+- **#015** `feat/015-salary-anomaly-detector` — **Salary Range Realism & Outlier Analyzer**
+  - *Deliverable:* Currency-aware annualized salary normalizer and outlier detector against employment type/title.
+  - *Acceptance Criteria:* Detects inverted ranges (`min > max`) and extreme hourly/annual outliers accurately.
+- **#016** `feat/016-employment-type-check` — **Employment Type Consistency Validator**
+  - *Deliverable:* Cross-checks declared employment type (Full-time/Internship/Contract) vs body cues (commission-only, unpaid trial).
+  - *Acceptance Criteria:* Flags contradictory full-time postings demanding upfront fees or unpaid "training".
+- **#017** `feat/017-location-consistency` — **Location & Remote Consistency Checker**
+  - *Deliverable:* Compares declared city/country/remote flags against body mentions and timezone/visa cues.
+  - *Acceptance Criteria:* Flags "On-site New York" postings claiming "Work from anywhere worldwide on WhatsApp".
+- **#018** `feat/018-keyword-contact-extractor` — **Suspicious Keyword & Contact Info Extractor**
+  - *Deliverable:* Regex + entity extraction of emails, phone numbers, Telegram/WhatsApp handles, and high-risk keywords.
+  - *Acceptance Criteria:* Extracts obfuscated contacts (`name [at] gmail`) and masks PII safely in logs.
+- **#019** `feat/019-completeness-scorer` — **Job Description Completeness Scoring Engine**
+  - *Deliverable:* Deterministic 0–100 completeness rubric over title, responsibilities, requirements, salary, location, and company info.
+  - *Acceptance Criteria:* Fully specified postings score >=85; sparse scam-like stubs score <40.
+- **#020** `feat/020-bulk-job-analysis` — **Async Celery Bulk Job Posting Analysis**
+  - *Deliverable:* `POST /api/v1/jobs/bulk-analyze/` (CSV/JSON) with Celery worker progress tracking and batch summary endpoint.
+  - *Acceptance Criteria:* Processes >=100 rows cleanly, handles malformed rows without aborting batch, tested with eager/worker tests.
+
+## Module 3: Natural Language Processing (Issues #021–#030)
+- **#021** `feat/021-nlp-text-cleaning` — **Text Normalization & Preprocessing Pipeline**
+  - *Deliverable:* `preprocessing/cleaner.py` handling HTML stripping, Unicode normalization, URL/email token masking, and whitespace cleanup.
+  - *Acceptance Criteria:* Idempotent cleaning verified across HTML-rich and noisy EMSCAD samples.
+- **#022** `feat/022-tokenization-stopwords` — **NLTK/spaCy Tokenization & Stop-Word Removal**
+  - *Deliverable:* Configurable tokenizer preserving negation cues ("no fee" vs "fee") when required.
+  - *Acceptance Criteria:* Runs offline with bundled/cached NLTK/spaCy resources and deterministic outputs.
+- **#023** `feat/023-lemmatization-pipeline` — **Lemmatization & POS-Aware Normalization**
+  - *Deliverable:* Unified lemmatizer supporting batch transformation with fallback if spaCy model is unavailable.
+  - *Acceptance Criteria:* Normalizes inflected forms consistently in unit benchmarks.
+- **#024** `feat/024-tfidf-extractor` — **TF-IDF Feature Extraction & Artifact Persistence**
+  - *Deliverable:* Scikit-learn TF-IDF vectorizer (1–2 n-grams, sublinear TF) saved/loaded cleanly via joblib.
+  - *Acceptance Criteria:* Fit exclusively on training split; zero vocabulary leakage from validation/test sets.
+- **#025** `feat/025-ner-extractor` — **Named Entity Recognition (ORG, MONEY, GPE, PERSON)**
+  - *Deliverable:* NER extractor extracting entity counts, missing-ORG flags, and monetary claims.
+  - *Acceptance Criteria:* Extracts monetary amounts and organization names on sample postings with unit tests.
+- **#026** `feat/026-sentiment-analyzer` — **Recruitment Text Sentiment & Polarity Scorer**
+  - *Deliverable:* Computes polarity, subjectivity, and exaggerated positivity/hype index.
+  - *Acceptance Criteria:* Distinguishes neutral corporate JDs from overly hyped promotional pitches.
+- **#027** `feat/027-urgency-detector` — **Urgency & Artificial Scarcity Detector**
+  - *Deliverable:* Linguistic scorer detecting high-pressure deadlines ("apply within 2 hours", "limited seats left").
+  - *Acceptance Criteria:* Returns matched spans and normalized 0–1 urgency score.
+- **#028** `feat/028-manipulative-language` — **Manipulative & Coercive Language Classifier**
+  - *Deliverable:* Detects flattery, guaranteed-income promises, secrecy requests, and authority pressure.
+  - *Acceptance Criteria:* Precision-tested against benign fast-hiring language to limit false positives.
+- **#029** `feat/029-suspicious-phrases` — **Suspicious Recruitment Phrase Lexicon & Matcher**
+  - *Deliverable:* Curated, versioned phrase catalog (wire transfer, Telegram interview, check cashing, registration fee) with fuzzy/lemma matching.
+  - *Acceptance Criteria:* Returns matched phrase categories and character offsets for UI highlighting.
+- **#030** `test/030-nlp-pipeline-tests` — **NLP Pipeline Benchmark & Unit Tests**
+  - *Deliverable:* Automated tests validating speed, edge cases (empty text, non-ASCII, long JDs), and feature schemas.
+  - *Acceptance Criteria:* All 9 NLP sub-components pass deterministic assertions under 2s total test runtime.
+
+## Module 4: Machine Learning (Issues #031–#040)
+- **#031** `ml/031-training-pipeline-core` — **Modular Scikit-Learn Training Pipeline**
+  - *Deliverable:* `ml_models/train_ml.py` unifying TF-IDF + NLP + structural features via `ColumnTransformer`.
+  - *Acceptance Criteria:* Reproducible training via fixed random seed and YAML/JSON config.
+- **#032** `ml/032-logistic-regression` — **Logistic Regression Baseline Model**
+  - *Deliverable:* Calibrated L2/L1 Logistic Regression classifier with interpretable coefficients.
+  - *Acceptance Criteria:* Trains end-to-end on stratified split and logs Accuracy, Precision, Recall, F1, ROC-AUC, PR-AUC.
+- **#033** `ml/033-random-forest` — **Random Forest Classifier**
+  - *Deliverable:* Class-weighted Random Forest model over combined sparse/dense feature representation.
+  - *Acceptance Criteria:* Exports feature importances and passes inference latency <50ms/sample.
+- **#034** `ml/034-svm-classifier` — **Support Vector Machine (SVM) Classifier**
+  - *Deliverable:* LinearSVC / RBF-SVM wrapped with `CalibratedClassifierCV` for calibrated probabilities.
+  - *Acceptance Criteria:* Outputs calibrated `[0, 1]` probabilities and persists serialized artifact.
+- **#035** `ml/035-xgboost-classifier` — **XGBoost Gradient Boosted Classifier**
+  - *Deliverable:* XGBoost classifier tuned for imbalanced binary fraud classification (`scale_pos_weight`).
+  - *Acceptance Criteria:* Logs evaluation metrics and native SHAP tree compatibility.
+- **#036** `ml/036-feature-selection` — **Feature Selection & Dimensionality Reduction**
+  - *Deliverable:* Mutual information / Chi-squared / L1 selection experiments comparing feature counts vs PR-AUC.
+  - *Acceptance Criteria:* Documents ablation results without degrading test PR-AUC.
+- **#037** `ml/037-hyperparameter-tuning` — **Hyperparameter Tuning Workflow**
+  - *Deliverable:* Stratified `RandomizedSearchCV` / `GridSearchCV` optimizing PR-AUC on validation folds.
+  - *Acceptance Criteria:* Saves best hyperparameters and CV score tables into `experiments/`.
+- **#038** `ml/038-imbalance-handling` — **Class Imbalance Strategy Comparison**
+  - *Deliverable:* Leakage-free comparison of class weighting vs SMOTE (applied inside CV training folds only via `imblearn` pipeline).
+  - *Acceptance Criteria:* Verifies zero synthetic samples ever leak into validation/test splits.
+- **#039** `ml/039-cross-validation` — **Stratified K-Fold Cross-Validation Runner**
+  - *Deliverable:* 5-fold stratified CV evaluator reporting mean ± std across all metrics.
+  - *Acceptance Criteria:* Reproducible JSON/Markdown metric summary generated per run.
+- **#040** `ml/040-ml-ensemble` — **Weighted Soft-Voting ML Ensemble & Model Registry**
+  - *Deliverable:* Ensemble combiner across LR, RF, SVM, XGBoost with `ModelVersion` DB registration.
+  - *Acceptance Criteria:* Ensemble outperforms or matches single-model baseline on validation PR-AUC; unit tested.
+
+## Module 5: Deep Learning (Issues #041–#050)
+- **#041** `ml/041-transformer-dataset-loader` — **HuggingFace Tokenized Dataset Pipeline**
+  - *Deliverable:* PyTorch/Transformers dataset builder concatenating title, company profile, description, and requirements with truncation/attention masks.
+  - *Acceptance Criteria:* Deterministic tokenization with max length 512 and verified label alignment.
+- **#042** `ml/042-distilbert-classifier` — **DistilBERT Fine-Tuning Pipeline**
+  - *Deliverable:* `distilbert-base-uncased` sequence classification trainer with weighted cross-entropy loss.
+  - *Acceptance Criteria:* Trains cleanly on GPU/CPU smoke test and logs train/val loss & F1 per epoch.
+- **#043** `ml/043-bert-classifier` — **BERT-Base Fine-Tuning Pipeline**
+  - *Deliverable:* `bert-base-uncased` trainer sharing unified trainer interface for model comparison.
+  - *Acceptance Criteria:* Produces reproducible validation checkpoints and benchmark metrics.
+- **#044** `ml/044-contextual-text-analyzer` — **Contextual Job Description Inference Service**
+  - *Deliverable:* Thread-safe singleton/lazy-loaded transformer inference service returning probability & token attentions.
+  - *Acceptance Criteria:* Falls back gracefully if weights are not downloaded yet, flagging reduced modality coverage.
+- **#045** `ml/045-text-embeddings` — **Dense Contextual Embedding Extractor**
+  - *Deliverable:* Mean-pooled CLS/hidden-state embedding service for semantic similarity and duplicate detection.
+  - *Acceptance Criteria:* Generates fixed-dimension normalized vectors verified in cosine similarity tests.
+- **#046** `ml/046-transfer-learning-config` — **Layer Freezing & Transfer Learning Schedules**
+  - *Deliverable:* Configurable differential learning rates and gradual unfreezing options.
+  - *Acceptance Criteria:* Config flags verified in training unit tests.
+- **#047** `ml/047-checkpoint-management` — **Training Checkpoint & Early Stopping Manager**
+  - *Deliverable:* Saves best checkpoint by validation PR-AUC/F1 with disk-retention pruning.
+  - *Acceptance Criteria:* Resumes interrupted training cleanly from saved checkpoint.
+- **#048** `ml/048-inference-optimization` — **Inference Batching & ONNX/Quantization Support**
+  - *Deliverable:* Dynamic batching and optional ONNXRuntime/dynamic int8 quantization export script.
+  - *Acceptance Criteria:* Measures and logs CPU latency improvement while preserving prediction parity (<0.01 prob delta).
+- **#049** `ml/049-dl-model-comparison` — **BERT vs DistilBERT vs ML Benchmark Script**
+  - *Deliverable:* Unified comparison table evaluating accuracy, PR-AUC, ROC-AUC, memory footprint, and p95 latency.
+  - *Acceptance Criteria:* Outputs verifiable comparison table to `reports/` from actual experiment runs.
+- **#050** `ml/050-confidence-calibration` — **Temperature Scaling & Probability Calibration**
+  - *Deliverable:* Post-hoc temperature scaling calibrator fitted on held-out validation logits + ECE metric computation.
+  - *Acceptance Criteria:* Reduces Expected Calibration Error (ECE) on validation split without hurting ROC-AUC.
+
+## Module 6: Recruiter Verification (Issues #051–#060)
+- **#051** `feat/051-recruiter-company-models` — **Company & RecruiterProfile Models & API**
+  - *Deliverable:* Django models, serializers, and `GET/PATCH /api/v1/recruiters/me/` endpoints.
+  - *Acceptance Criteria:* Migrations and permissions tested for Recruiter vs Job Seeker access.
+- **#052** `feat/052-email-domain-verification` — **Email Domain & MX/DNS Verification Service**
+  - *Deliverable:* Extracts corporate domain, validates syntax and optional DNS MX record existence safely with timeouts.
+  - *Acceptance Criteria:* Handles offline/timeout DNS failures gracefully without hanging API requests.
+- **#053** `feat/053-company-domain-consistency` — **Company-Email Domain Consistency Checker**
+  - *Deliverable:* Compares recruiter email domain against declared company official website domain.
+  - *Acceptance Criteria:* Flags mismatches (e.g., `hr@random-mail.xyz` claiming `microsoft.com`).
+- **#054** `feat/054-disposable-email-detector` — **Disposable & Free Webmail Detector**
+  - *Deliverable:* Maintained blocklist/classifier for disposable email providers + corporate-claim free-mail warning.
+  - *Acceptance Criteria:* Flags `mailinator.com`, `guerrillamail.com`, etc., with deterministic risk penalties.
+- **#055** `feat/055-company-info-validator` — **Company Information Validation Indicators**
+  - *Deliverable:* Checks website URL validity, LinkedIn pattern, industry/registration completeness.
+  - *Acceptance Criteria:* Produces structured validation checklist returned in recruiter profile risk payload.
+- **#056** `feat/056-reputation-indicators` — **Recruiter Reputation Scoring Engine**
+  - *Deliverable:* Aggregates verification status, historical posting risk scores, and upheld fraud reports.
+  - *Acceptance Criteria:* Confirmed fraud reports decrease reputation score deterministically; clean history boosts it.
+- **#057** `feat/057-duplicate-recruiter-detection` — **Duplicate Recruiter & Sockpuppet Detector**
+  - *Deliverable:* Detects shared phone numbers, identical company bios, or near-duplicate profiles across accounts.
+  - *Acceptance Criteria:* Assigns shared `duplicate_cluster_id` and surfaces alert to Fraud Analysts.
+- **#058** `feat/058-suspicious-contact-patterns` — **Suspicious Recruiter Contact Pattern Analyzer**
+  - *Deliverable:* Identifies anonymous VoIP/messaging-only contacts, mismatched country codes, and off-platform redirects.
+  - *Acceptance Criteria:* Outputs granular risk indicators tested against positive/negative fixtures.
+- **#059** `feat/059-verification-workflow` — **Recruiter Verification Request & Review Workflow**
+  - *Deliverable:* Document submission, analyst review endpoint (`APPROVE`/`FLAG`/`REJECT`), and audit logging.
+  - *Acceptance Criteria:* Only `FRAUD_ANALYST`/`ADMIN` can review; recruiter receives notification on state change.
+- **#060** `feat/060-recruiter-risk-assessment` — **Unified Recruiter Risk Assessment Endpoint**
+  - *Deliverable:* `GET /api/v1/recruiters/{id}/risk/` producing 0–100 recruiter risk score and verification badge.
+  - *Acceptance Criteria:* Integrated cleanly into Hybrid AI Engine Stage 4 and covered by integration tests.
+
+## Module 7: URL and Phishing Detection (Issues #061–#070)
+- **#061** `feat/061-url-structure-analyzer` — **Lexical URL Structure Decomposition**
+  - *Deliverable:* Parses scheme, host, TLD, path depth, query parameters, IP literals, `@` traps, and Shannon entropy.
+  - *Acceptance Criteria:* Pure static parsing; never initiates HTTP requests to untrusted targets.
+- **#062** `feat/062-suspicious-domain-detector` — **Suspicious TLD & Domain Pattern Detector**
+  - *Deliverable:* Flags high-abuse TLDs, excessive hyphens/subdomains, punycode (`xn--`), and numeric domain spoofing.
+  - *Acceptance Criteria:* Unit tests verify punycode IDN homograph and excessive-subdomain detection.
+- **#063** `feat/063-url-shortener-detector` — **URL Shortener Detection & Risk Flagging**
+  - *Deliverable:* Catalog and detector for common URL shorteners (`bit.ly`, `tinyurl.com`, `t.co`, `rb.gy`, etc.).
+  - *Acceptance Criteria:* Marks shortened application links as opaque redirect risks without following them.
+- **#064** `feat/064-https-validation` — **HTTPS & Transport Security Indicator Check**
+  - *Deliverable:* Evaluates scheme (`http://` vs `https://`), non-standard ports, and insecure credential submission links.
+  - *Acceptance Criteria:* Penalizes non-HTTPS application/login links in link risk score.
+- **#065** `feat/065-domain-similarity` — **Domain Similarity & Typosquatting Engine**
+  - *Deliverable:* Computes Levenshtein & Jaro-Winkler distance between candidate domain and declared company/known brands.
+  - *Acceptance Criteria:* Catches `amaz0n-careers.com`, `g00gle-hr.net`, and `accenture-jobs.co` typosquats.
+- **#066** `feat/066-brand-impersonation` — **Brand Impersonation Keyword & Subdomain Detector**
+  - *Deliverable:* Detects brand names embedded in subdomains or paths (e.g., `microsoft-hiring.evil.com`).
+  - *Acceptance Criteria:* Identifies impersonated brand name and explains mismatch in response.
+- **#067** `feat/067-redirect-risk-analysis` — **Open-Redirect & Query Parameter Risk Analyzer**
+  - *Deliverable:* Inspects query keys (`redirect=`, `next=`, `url=`, `token=`) for nested external URLs.
+  - *Acceptance Criteria:* Flags chained redirect URLs without making outbound network calls.
+- **#068** `feat/068-malicious-link-indicators` — **Phishing Path & Credential Trap Indicators**
+  - *Deliverable:* Detects deceptive paths (`/verify-bank`, `/claim-offer`, `/whatsapp-hr`, executable extensions `.exe/.apk/.zip`).
+  - *Acceptance Criteria:* Flags direct executable download links and credential-harvesting paths.
+- **#069** `feat/069-safe-url-inspection` — **Sandboxed Safe URL Inspection & Optional Threat-Intel Adapter**
+  - *Deliverable:* Non-executing URL inspector with optional pluggable Safe Browsing / VirusTotal lookup (disabled when keys unset).
+  - *Acceptance Criteria:* Zero outbound requests to analyzed URLs; optional API adapter mocked and tested.
+- **#070** `feat/070-link-risk-scoring` — **Link Risk Scoring Endpoint (`POST /api/v1/security/url-check/`)**
+  - *Deliverable:* Combines all URL signals into calibrated 0–100 score + `URLCheck` persistence.
+  - *Acceptance Criteria:* Integrated into Hybrid AI Engine Stage 5 and verified via API tests.
+
+## Module 8: Recruitment Scam Detection (Issues #071–#080)
+- **#071** `feat/071-advance-payment-detector` — **Advance Payment & Fee Request Detector**
+  - *Deliverable:* Detects registration fees, visa processing fees, equipment deposits, wire/crypto/gift-card demands.
+  - *Acceptance Criteria:* Achieves high recall on curated advance-fee test fixtures with phrase-span output.
+- **#072** `feat/072-fake-interview-detector` — **Fake Interview Invitation Detector**
+  - *Deliverable:* Flags text-only Telegram/WhatsApp interviews, instant hiring without screening, and paid interview slots.
+  - *Acceptance Criteria:* Distinguishes legitimate Zoom/Teams scheduling from unverified instant-offer patterns.
+- **#073** `feat/073-unrealistic-salary-scam` — **Unrealistic Salary & Get-Rich-Quick Scam Detector**
+  - *Deliverable:* Combines salary outlier checks with hype phrases ("no experience $500/day").
+  - *Acceptance Criteria:* Outputs clear category label `UNREALISTIC_SALARY` when thresholds trip.
+- **#074** `feat/074-wfh-scam-detector` — **Work-From-Home & Reshipping/Task Scam Detector**
+  - *Deliverable:* Identifies envelope stuffing, package reshipping, fake app-rating/crypto task scams.
+  - *Acceptance Criteria:* Flags task/reshipping patterns without penalizing legitimate remote software jobs.
+- **#075** `feat/075-fake-internship-detector` — **Fake Internship & Pay-to-Train Offer Detector**
+  - *Deliverable:* Detects unpaid/paid-by-student certificate mills and fake campus ambassador traps.
+  - *Acceptance Criteria:* Accurately tags paid-certificate internship scams in unit tests.
+- **#076** `feat/076-training-fee-scam` — **Training Fee & Paid Software License Scam Detector**
+  - *Deliverable:* Identifies mandatory pre-hire paid bootcamps, proprietary test fees, and vendor-portal charges.
+  - *Acceptance Criteria:* Separates legitimate employer-provided training from applicant-paid requirements.
+- **#077** `feat/077-identity-theft-detector` — **Identity Theft & Sensitive PII Solicitation Detector**
+  - *Deliverable:* Flags requests for SSN, passport scans, driver's license selfies, or Aadhaar prior to interview/hire.
+  - *Acceptance Criteria:* Triggers `IDENTITY_THEFT_ATTEMPT` alert with high-severity indicator.
+- **#078** `feat/078-bank-info-request-detector` — **Bank Account, Routing & Check-Cashing Scam Detector**
+  - *Deliverable:* Detects pre-employment bank login, credit card verification, or "deposit this check and buy equipment" patterns.
+  - *Acceptance Criteria:* High accuracy across check-scam and direct-deposit phishing examples.
+- **#079** `feat/079-fake-offer-letter-cues` — **Fake Offer Letter Linguistic Cue Detector**
+  - *Deliverable:* Identifies unverified offer letter templates, missing company registration, and payment deadlines.
+  - *Acceptance Criteria:* Shared across job, document, and message analyzers.
+- **#080** `feat/080-urgent-recruitment-aggregator` — **Multi-Label Scam Typology Aggregator**
+  - *Deliverable:* Combines Modules #071–#079 + urgent recruitment signals into unified `scam_categories` output.
+  - *Acceptance Criteria:* Multi-label unit and API integration tests verify accurate category attribution.
+
+## Module 9: Explainable AI (Issues #081–#090)
+- **#081** `feat/081-shap-tabular-explainer` — **SHAP Feature Importance Explainer**
+  - *Deliverable:* TreeExplainer / LinearExplainer computing per-prediction SHAP values for structural + top TF-IDF features.
+  - *Acceptance Criteria:* Outputs top positive/negative feature contributions adding coherently to model margin.
+- **#082** `feat/082-lime-text-explainer` — **LIME Local Text Attribution Service**
+  - *Deliverable:* `LimeTextExplainer` wrapper producing token-level fraud/legit weights on demand.
+  - *Acceptance Criteria:* Bounded runtime (<2s configurable samples) and cached per `AnalysisResult`.
+- **#083** `feat/083-feature-importance-payload` — **Global & Local Feature Importance API Schema**
+  - *Deliverable:* Standardized JSON schema for frontend Recharts bar/waterfall visualizations.
+  - *Acceptance Criteria:* Validated by DRF serializer and consumed cleanly by React XAI components.
+- **#084** `feat/084-sentence-highlighting` — **Suspicious Sentence Highlighting Engine**
+  - *Deliverable:* Sentence splitter scoring each sentence via phrase matches, LIME weights, and ML contribution.
+  - *Acceptance Criteria:* Returns exact sentence text, start/end character indices, risk score, and reason tag.
+- **#085** `feat/085-risk-factor-explanations` — **Structured Risk Factor Breakdown Builder**
+  - *Deliverable:* Translates raw feature codes into categorized risk factors (Financial, Urgency, Domain, Identity).
+  - *Acceptance Criteria:* Every factor includes severity level (`LOW`, `MEDIUM`, `HIGH`) and evidence snippet.
+- **#086** `feat/086-confidence-uncertainty` — **Model Confidence & Prediction Uncertainty Estimator**
+  - *Deliverable:* Computes predictive entropy, inter-model disagreement, and missing-modality confidence penalty.
+  - *Acceptance Criteria:* High disagreement across models lowers `confidence` and raises `uncertainty` appropriately.
+- **#087** `feat/087-human-readable-narrative` — **Human-Readable Explanation Generator**
+  - *Deliverable:* Deterministic template NLG engine summarizing top drivers + responsible non-proof disclaimer.
+  - *Acceptance Criteria:* Produces clear, non-technical plain-English summaries verified for all risk bands.
+- **#088** `feat/088-counterfactual-explanations` — **Counterfactual Explanation Generator**
+  - *Deliverable:* Computes minimal actionable changes ("what-if" perturbations) that would shift risk into lower bands.
+  - *Acceptance Criteria:* Returns 1–3 concrete counterfactual statements per flagged analysis.
+- **#089** `feat/089-downloadable-xai-report` — **Downloadable XAI Explanation Report (PDF & JSON)**
+  - *Deliverable:* `GET /api/v1/jobs/{id}/report/` generating formatted PDF (ReportLab/WeasyPrint) or JSON explanation bundle.
+  - *Acceptance Criteria:* Downloadable PDF renders risk score, highlighted sentences, SHAP chart summary, and disclaimer.
+- **#090** `test/090-xai-consistency-tests` — **XAI Fidelity & Regression Tests**
+  - *Deliverable:* Tests verifying SHAP/LIME outputs, sentence offsets, counterfactual validity, and PDF generation.
+  - *Acceptance Criteria:* All XAI endpoints and offline explainers pass Pytest assertions.
+
+## Module 10: Fraud Risk Scoring (Issues #091–#100)
+- **#091** `feat/091-hybrid-scoring-engine` — **Configurable Hybrid Risk Scoring Engine**
+  - *Deliverable:* `apps/analysis/scoring.py` combining NLP, ML, DL, Recruiter, and URL probabilities into 0–100 score.
+  - *Acceptance Criteria:* Handles missing components via dynamic weight renormalization without NaN/division-by-zero.
+- **#092** `feat/092-risk-band-classifier` — **Configurable 5-Tier Risk Band Classifier**
+  - *Deliverable:* Maps 0–100 scores to Low (0–20), Moderate (21–40), Suspicious (41–60), High (61–80), Very High (81–100).
+  - *Acceptance Criteria:* Boundary values (`0, 20, 21, 40, 41, 60, 61, 80, 81, 100`) tested exhaustively.
+- **#093** `feat/093-dynamic-threshold-config` — **Database-Backed Threshold & Weight Configuration**
+  - *Deliverable:* `SystemConfig` singleton model + validation ensuring monotonically increasing thresholds.
+  - *Acceptance Criteria:* Rejects overlapping or inverted thresholds (`400 Bad Request`).
+- **#094** `feat/094-threshold-validation-script` — **Evaluation-Dataset Threshold Validation Script**
+  - *Deliverable:* `experiments/validate_thresholds.py` plotting precision/recall/FPR across risk bands on validation data.
+  - *Acceptance Criteria:* Empirical validation report confirms monotonic fraud rate increase across bands.
+- **#095** `feat/095-disclaimer-enforcement` — **Responsible AI Non-Definitive Disclaimer Middleware/Serializer**
+  - *Deliverable:* Guarantees every risk response and PDF report includes non-proof disclaimer metadata.
+  - *Acceptance Criteria:* Automated schema tests fail if any prediction endpoint omits the disclaimer.
+- **#096** `feat/096-weight-sensitivity-analysis` — **Ensemble Weight Sensitivity & Calibration Study**
+  - *Deliverable:* Grid evaluation of hybrid weights on held-out validation split.
+  - *Acceptance Criteria:* Documents optimal default weights with reproducible script and results JSON.
+- **#097** `feat/097-score-audit-snapshots` — **Scoring Version & Config Snapshot Persistence**
+  - *Deliverable:* Stores exact thresholds, weights, and model version IDs used at the time of each prediction.
+  - *Acceptance Criteria:* Historical analyses remain reproducible even after admins update future thresholds.
+- **#098** `feat/098-realtime-score-api` — **Unified Prediction Orchestration Service**
+  - *Deliverable:* Single facade orchestrating fast synchronous prediction + optional async deep-scan upgrade.
+  - *Acceptance Criteria:* Meets <1.5s p95 latency target for ML+NLP+URL+Recruiter scoring.
+- **#099** `feat/099-frontend-risk-gauge` — **Interactive Risk Score Gauge & Band Component**
+  - *Deliverable:* Accessible React + Tailwind + Recharts radial/segmented risk indicator with confidence badge.
+  - *Acceptance Criteria:* Renders accurately in light/dark mode and mobile viewports.
+- **#100** `test/100-hybrid-scoring-e2e` — **End-to-End Hybrid Scoring & Threshold Integration Suite**
+  - *Deliverable:* Integration tests covering missing-input fallbacks, threshold updates, and full job scoring API.
+  - *Acceptance Criteria:* Completes Milestone M4 (first 100 tasks) with green CI across backend and frontend.
+
+## Module 11: Document Analysis (Issues #101–#110)
+- **#101** `feat/101-pdf-offer-upload` — **Secure PDF Offer Letter Upload Endpoint**
+  - *Deliverable:* Multipart upload endpoint validating `.pdf` extension, magic bytes (`%PDF`), and max file size.
+  - *Acceptance Criteria:* Rejects spoofed executables/oversized files with 400/415 status.
+- **#102** `feat/102-image-document-upload` — **Secure Image Document Upload Endpoint**
+  - *Deliverable:* Validates PNG/JPG/WEBP magic bytes and strips unsafe EXIF/active payloads.
+  - *Acceptance Criteria:* Rejects polyglot or invalid image files cleanly.
+- **#103** `feat/103-pdf-text-extraction` — **Native PDF Text Extraction Pipeline**
+  - *Deliverable:* Extracts multi-page text using `pypdf`/`pdfplumber` while preserving reading order.
+  - *Acceptance Criteria:* Handles multi-page PDFs and encrypted/password-protected PDF error states cleanly.
+- **#104** `feat/104-ocr-integration` — **OCR Integration for Scanned Offer Letters & Images**
+  - *Deliverable:* `pytesseract` / OCR service automatically invoked for image uploads or image-only PDFs.
+  - *Acceptance Criteria:* Extracts legible text from sample synthetic/test offer-letter images.
+- **#105** `feat/105-payment-clause-detector` — **Suspicious Payment Clause & Fee Detector**
+  - *Deliverable:* Scans extracted document text for training deposits, equipment charges, notarization fees, and crypto payments.
+  - *Acceptance Criteria:* Returns matched clauses and page/line locations.
+- **#106** `feat/106-doc-company-consistency` — **Document Company Name & Branding Consistency Checker**
+  - *Deliverable:* Cross-checks company name in body, signature block, and contact email domains inside document.
+  - *Acceptance Criteria:* Flags mismatched company names or generic webmail contacts in official-looking offer letters.
+- **#107** `feat/107-doc-contact-extractor` — **Document Contact & Signature Extraction**
+  - *Deliverable:* Extracts HR emails, phone numbers, URLs, and signatory titles from offer text.
+  - *Acceptance Criteria:* Feeds extracted URLs into Module 7 URL checker automatically.
+- **#108** `feat/108-pdf-metadata-inspector` — **PDF Metadata & Creation Anomaly Inspector**
+  - *Deliverable:* Inspects `Producer`, `Creator`, `Author`, `CreationDate`, `ModDate` for suspicious editor mismatches.
+  - *Acceptance Criteria:* Handles missing metadata gracefully and flags anomalous timestamp reversals.
+- **#109** `feat/109-duplicate-doc-detection` — **Duplicate Document SHA-256 & Text Hash Detector**
+  - *Deliverable:* Exact SHA-256 + normalized text SimHash/fingerprint matching across prior uploads.
+  - *Acceptance Criteria:* Flags known recycled scam templates uploaded across different company names.
+- **#110** `feat/110-document-risk-assessment` — **Unified Document Risk Assessment API & Tests**
+  - *Deliverable:* `POST /api/v1/security/document-analyze/` combining text scam score, payment clauses, metadata, and URLs.
+  - *Acceptance Criteria:* Full Pytest suite verifies PDF, image OCR, duplicate flagging, and RBAC scoping.
+
+## Module 12: Email and Message Analysis (Issues #111–#120)
+- **#111** `feat/111-email-analysis-api` — **Recruitment Email Analysis Endpoint**
+  - *Deliverable:* `POST /api/v1/security/message-analyze/` supporting pasted email or `.eml` upload.
+  - *Acceptance Criteria:* Parses subject, sender, reply-to, body, and attachment names accurately.
+- **#112** `feat/112-sender-verification` — **Email Sender & Reply-To Mismatch Analyzer**
+  - *Deliverable:* Checks display-name spoofing (`"Google HR <scam@mail.ru>"`) and `From` vs `Reply-To` divergence.
+  - *Acceptance Criteria:* Flags display-name brand spoofing and mismatched reply-to domains.
+- **#113** `feat/113-subject-line-analyzer` — **Email Subject Line Urgency & Phishing Scorer**
+  - *Deliverable:* Evaluates subject lines for fake offer alerts, urgent action demands, and RE:/FW: spoofing.
+  - *Acceptance Criteria:* Tested on real phishing vs legitimate recruiter subject patterns.
+- **#114** `feat/114-whatsapp-message-analyzer` — **WhatsApp Recruitment Message Analyzer**
+  - *Deliverable:* Channel-specific parser handling emoji noise, short task-scam pitches, and Telegram/payment links.
+  - *Acceptance Criteria:* Identifies common WhatsApp part-time task/review scams accurately.
+- **#115** `feat/115-sms-message-analyzer` — **SMS Recruitment Message Analyzer**
+  - *Deliverable:* Short-text analyzer tailored for SMS smishing ("Hi, I'm Sarah from Indeed HR, text me on WhatsApp...").
+  - *Acceptance Criteria:* Flags off-platform pivot + shortened URL combinations in <160-char texts.
+- **#116** `feat/116-phishing-phrase-detector` — **Email/Message Phishing Phrase Detector**
+  - *Deliverable:* Catalog of credential, OTP, verification-code, and fee phishing phrases.
+  - *Acceptance Criteria:* Returns matched phrase tags and offsets.
+- **#117** `feat/117-attachment-indicator-check` — **Suspicious Attachment Metadata Inspector**
+  - *Deliverable:* Flags risky extensions (`.exe`, `.scr`, `.js`, `.html`, `.zip`, `.docm`) declared in `.eml` headers or text.
+  - *Acceptance Criteria:* Never executes or extracts active attachment binaries; metadata inspection only.
+- **#118** `feat/118-email-header-analyzer` — **Email Header (SPF/DKIM/DMARC/Received) Parser**
+  - *Deliverable:* Parses `Authentication-Results`, `Received-SPF`, and hop anomalies from raw email headers.
+  - *Acceptance Criteria:* Surfaces `spf=fail`, `dkim=fail`, or `dmarc=fail` indicators clearly.
+- **#119** `feat/119-impersonation-indicators` — **Executive & Recruiter Impersonation Detector**
+  - *Deliverable:* Cross-references claimed brand/platform (LinkedIn, Indeed, Fortune 500) against sender domain & links.
+  - *Acceptance Criteria:* Flags impersonation indicators with plain-language explanation.
+- **#120** `feat/120-message-classification-tests` — **Unified Message Classification & Test Suite**
+  - *Deliverable:* Combines NLP/ML/URL/header cues into message classification (`SAFE`, `SUSPICIOUS`, `LIKELY_PHISHING_SCAM`).
+  - *Acceptance Criteria:* Pytest integration suite passes for Email, `.eml`, WhatsApp, and SMS payloads.
+
+## Module 13: Job Seeker Dashboard (Issues #121–#130)
+- **#121** `feat/121-seeker-analysis-form` — **Job Seeker Multi-Tab Analysis Form**
+  - *Deliverable:* Accessible React form supporting Job Posting, URL Check, Document Upload, and Email/Message tabs.
+  - *Acceptance Criteria:* Client-side validation, loading skeletons, and clear error banners implemented.
+- **#122** `feat/122-risk-score-viz` — **Interactive Risk Score & Component Breakdown View**
+  - *Deliverable:* Recharts gauge, modality score bars (NLP/ML/BERT/Recruiter/URL), and disclaimer banner.
+  - *Acceptance Criteria:* Responsive on mobile and desktop in both dark and light modes.
+- **#123** `feat/123-analysis-history-view` — **Searchable & Filterable Analysis History Table**
+  - *Deliverable:* Paginated history with search, risk-band filter, date range, and quick re-open.
+  - *Acceptance Criteria:* Syncs cleanly with backend pagination and URL query params.
+- **#124** `feat/124-saved-jobs-bookmarks` — **Saved Job Postings Workspace**
+  - *Deliverable:* Bookmark toggle, personal notes editor, and side-by-side comparison view.
+  - *Acceptance Criteria:* Persists via `/api/v1/jobs/{id}/save/` and updates UI optimistically.
+- **#125** `feat/125-fraud-alerts-feed` — **Personalized Fraud Alerts & Watchlist Feed**
+  - *Deliverable:* Real-time alert cards notifying job seekers when a saved posting/recruiter is later flagged.
+  - *Acceptance Criteria:* Supports mark-as-read and filtering by severity.
+- **#126** `feat/126-report-submission-modal` — **Fraud Allegation Report Submission Flow**
+  - *Deliverable:* Modal/form allowing job seekers to submit scam evidence linked to an analysis.
+  - *Acceptance Criteria:* Validates evidence fields and shows submitted ticket status.
+- **#127** `feat/127-security-recommendations` — **Contextual Personal Security Recommendations Panel**
+  - *Deliverable:* Tailored safety checklists triggered by detected scam categories (e.g., if bank info requested -> freeze/alert guidance).
+  - *Acceptance Criteria:* Dynamically adapts recommendations to actual detected risk factors.
+- **#128** `feat/128-recruiter-badge-card` — **Recruiter Verification Result Card**
+  - *Deliverable:* Displays domain verification status, reputation tier, and duplicate-cluster warnings inside job view.
+  - *Acceptance Criteria:* Handles unlinked/anonymous recruiters gracefully without broken states.
+- **#129** `feat/129-downloadable-reports-ui` — **Downloadable Report & Export Actions**
+  - *Deliverable:* One-click PDF XAI report and JSON evidence export from Job Seeker dashboard.
+  - *Acceptance Criteria:* Triggers authenticated file download cleanly across Chromium/Firefox.
+- **#130** `feat/130-notification-preferences-ui` — **Job Seeker Notification Preferences Page**
+  - *Deliverable:* UI controls for email alerts, high-risk digest frequency, and security updates.
+  - *Acceptance Criteria:* Persists preferences via `PATCH /api/v1/auth/me/`.
+
+## Module 14: Recruiter Dashboard (Issues #131–#140)
+- **#131** `feat/131-recruiter-profile-ui` — **Recruiter Profile & Domain Status Page**
+  - *Deliverable:* Form to edit work email, LinkedIn, phone, and view live domain/disposable check status.
+  - *Acceptance Criteria:* Shows immediate feedback if email domain mismatches company domain.
+- **#132** `feat/132-company-details-ui` — **Company Details Management Interface**
+  - *Deliverable:* Company profile editor (website, industry, registration info, description).
+  - *Acceptance Criteria:* Validates URL formatting and persists updates cleanly.
+- **#133** `feat/133-recruiter-job-management` — **Recruiter Job Posting Management Table**
+  - *Deliverable:* Create, edit, archive, and inspect recruiter's own job postings.
+  - *Acceptance Criteria:* Scoped strictly to authenticated recruiter's postings.
+- **#134** `feat/134-verification-request-ui` — **Verification Request Submission Workflow**
+  - *Deliverable:* Guided verification submission wizard showing required steps and current review status.
+  - *Acceptance Criteria:* Prevents duplicate active pending requests cleanly.
+- **#135** `feat/135-job-quality-score-widget` — **Live Job Posting Quality & Trust Score Widget**
+  - *Deliverable:* Real-time pre-publish quality/completeness meter helping legitimate recruiters avoid false-positive flags.
+  - *Acceptance Criteria:* Highlights missing fields (salary band, corporate email, clear requirements) before publishing.
+- **#136** `feat/136-verification-doc-upload` — **Verification Document Upload Dropzone**
+  - *Deliverable:* Drag-and-drop PDF/image upload for business registration or employment proof.
+  - *Acceptance Criteria:* Displays upload progress and file validation errors clearly.
+- **#137** `feat/137-verification-history-ui` — **Verification Audit & History Timeline**
+  - *Deliverable:* Chronological list of verification submissions, reviewer comments, and status transitions.
+  - *Acceptance Criteria:* Displays timestamps and reviewer decision reasons accurately.
+- **#138** `feat/138-fraud-allegation-review` — **Recruiter Fraud Allegation Review Panel**
+  - *Deliverable:* Allows verified/flagged recruiters to view redacted allegation summaries against their postings.
+  - *Acceptance Criteria:* Masks reporter PII completely while surfacing actionable allegation details.
+- **#139** `feat/139-correction-requests-ui` — **Correction & Appeal Request Submission**
+  - *Deliverable:* Form to submit corrections or dispute false-positive fraud flags for analyst review.
+  - *Acceptance Criteria:* Updates report status to `APPEALED` and notifies Fraud Analysts.
+- **#140** `feat/140-recruiter-notifications-ui` — **Recruiter Notification Center**
+  - *Deliverable:* Displays verification updates, posting quality alerts, and allegation notices.
+  - *Acceptance Criteria:* Real-time badge count and mark-all-read support.
+
+## Module 15: Admin & Fraud Analyst Dashboard (Issues #141–#150)
+- **#141** `feat/141-admin-user-management` — **User Management Console**
+  - *Deliverable:* Searchable user table with role assignment, account activation/suspension, and session inspection.
+  - *Acceptance Criteria:* Prevents admin from accidentally deactivating or demoting their own last active admin account.
+- **#142** `feat/142-admin-recruiter-management` — **Recruiter Verification & Risk Console**
+  - *Deliverable:* Queue of pending/flagged recruiters with domain diagnostics, duplicate clusters, and approve/reject actions.
+  - *Acceptance Criteria:* Every action writes an immutable `AuditLog` entry.
+- **#143** `feat/143-fraud-report-queue` — **Fraud Report Triage & Moderation Queue**
+  - *Deliverable:* Analyst workspace to assign, inspect XAI evidence, confirm fraud, or dismiss allegations.
+  - *Acceptance Criteria:* Supports filtering by status, category, and priority score.
+- **#144** `feat/144-model-performance-monitor` — **Model Performance & Drift Monitoring Dashboard**
+  - *Deliverable:* Recharts dashboard tracking active model metrics, PR-AUC/F1, score distributions, and analyst override rates.
+  - *Acceptance Criteria:* Displays real metrics from `ModelVersion` records and logged predictions.
+- **#145** `feat/145-dataset-management-ui` — **Dataset Registry & Snapshot Management**
+  - *Deliverable:* View registered training/eval datasets, row counts, class balance, and hash provenance.
+  - *Acceptance Criteria:* Never exposes restricted dataset downloads publicly.
+- **#146** `feat/146-system-configuration-ui` — **System Configuration & Feature Flags Panel**
+  - *Deliverable:* Admin controls for ensemble weights, retention days, BERT toggle, and upload size limits.
+  - *Acceptance Criteria:* Validates weight sum > 0 and logs config diffs in audit log.
+- **#147** `feat/147-audit-logs-viewer` — **Immutable Audit Log Explorer**
+  - *Deliverable:* Filterable audit log table by actor, action, target type, and date range with CSV export.
+  - *Acceptance Criteria:* Read-only; no UI or API endpoint permits modifying/deleting audit logs.
+- **#148** `feat/148-risk-threshold-config-ui` — **Interactive Risk Threshold Calibration UI**
+  - *Deliverable:* Range sliders / inputs for Low, Moderate, Suspicious, High, and Very High cutoffs with preview curve.
+  - *Acceptance Criteria:* Enforces strict ordering `0 < T1 < T2 < T3 < T4 < 100`.
+- **#149** `feat/149-report-moderation-workflow` — **Appeals & Report Moderation Resolution Flow**
+  - *Deliverable:* Handles recruiter appeals (`APPEALED` -> `DISMISSED` or `CONFIRMED_FRAUD`) with mandatory rationale.
+  - *Acceptance Criteria:* Automatically recalculates affected recruiter reputation score on resolution.
+- **#150** `feat/150-admin-system-analytics` — **Platform-Wide System & Queue Analytics**
+  - *Deliverable:* Displays daily ingestion volume, Celery queue backlog, API error rates, and latency summaries.
+  - *Acceptance Criteria:* Verified via role-scoped Admin/Analyst integration tests.
+
+## Module 16: Research and Evaluation (Issues #151–#160)
+- **#151** `ml/151-emscad-ingestion` — **EMSCAD Dataset Loader & Provenance Manifest**
+  - *Deliverable:* `datasets/load_emscad.py` supporting local EMSCAD CSV loading with schema checks and checksum logging.
+  - *Acceptance Criteria:* Fails clearly with download instructions if raw CSV is absent; never fabricates data.
+- **#152** `ml/152-eda-missing-analysis` — **Exploratory Data Analysis & Missing Value Audit**
+  - *Deliverable:* `notebooks/01_eda_emscad.ipynb` & script computing missingness rates per column by class.
+  - *Acceptance Criteria:* Outputs exact observed counts and saves visualizations to `reports/`.
+- **#153** `ml/153-class-distribution-viz` — **Class Imbalance & Feature Distribution Visualizations**
+  - *Deliverable:* Script generating fraud vs legitimate ratio, text-length, and salary-presence plots.
+  - *Acceptance Criteria:* Reproducible PNG/JSON outputs saved in `experiments/outputs/`.
+- **#154** `ml/154-cleaning-dedup-leakage` — **Data Cleaning & Near-Duplicate Leakage Prevention**
+  - *Deliverable:* `preprocessing/deduplicate.py` removing exact & near-duplicate job postings prior to train/val/test splitting.
+  - *Acceptance Criteria:* Unit tests confirm zero shared text hashes or near-duplicates across train/val/test splits.
+- **#155** `ml/155-stratified-splitting` — **Leakage-Free Stratified Train/Val/Test Splitter**
+  - *Deliverable:* Deterministic 70/15/15 stratified split generator saving split indices/manifests.
+  - *Acceptance Criteria:* Preserves exact class ratio across all 3 splits with pinned seed.
+- **#156** `ml/156-core-metrics-suite` — **Evaluation Metrics Suite (Acc, Prec, Rec, F1, ROC-AUC, PR-AUC)**
+  - *Deliverable:* `experiments/evaluate.py` computing full metric suite, confusion matrix, and bootstrap confidence intervals.
+  - *Acceptance Criteria:* Tested against known sklearn outputs; zero fabricated numbers.
+- **#157** `ml/157-error-analysis` — **False-Positive & False-Negative Error Analysis**
+  - *Deliverable:* Automated error inspector exporting top confident FPs/FNs with SHAP reasons for qualitative review.
+  - *Acceptance Criteria:* Generates structured error-analysis Markdown/JSON report in `reports/`.
+- **#158** `ml/158-ablation-studies` — **Ablation Study Runner (NLP vs ML vs DL vs Hybrid)**
+  - *Deliverable:* `experiments/run_ablations.py` evaluating isolated and combined feature modalities under identical splits.
+  - *Acceptance Criteria:* Produces honest comparison table showing marginal contribution of each modality.
+- **#159** `ml/159-cross-dataset-eval` — **Cross-Dataset Generalization Evaluation**
+  - *Deliverable:* Evaluation script testing EMSCAD-trained models on secondary compatible public job/scam datasets when provided.
+  - *Acceptance Criteria:* Handles missing secondary dataset cleanly and reports domain-shift degradation honestly.
+- **#160** `docs/160-research-eval-report` — **Reproducible Research Evaluation Report**
+  - *Deliverable:* `reports/RESEARCH_EVALUATION_REPORT.md` populated strictly from executed experiment artifacts.
+  - *Acceptance Criteria:* Every metric in the report traces directly to a logged JSON artifact in `experiments/`.
+
+## Module 17: Reporting and Analytics (Issues #161–#170)
+- **#161** `feat/161-daily-fraud-stats` — **Daily Fraud Detection Statistics API**
+  - *Deliverable:* Time-series aggregation endpoint returning daily total analyses, flagged counts, and average risk scores.
+  - *Acceptance Criteria:* Uses timezone-aware DB date truncation (`TruncDate`) efficiently on SQLite and PostgreSQL.
+- **#162** `feat/162-monthly-fraud-trends` — **Monthly Fraud Trend & Seasonality API**
+  - *Deliverable:* Monthly rollup endpoint + Recharts area/line visualization.
+  - *Acceptance Criteria:* Handles empty months gracefully with zero-filled continuity.
+- **#163** `feat/163-scam-category-distribution` — **Scam Category Distribution Analytics**
+  - *Deliverable:* Aggregates frequency across all 10 scam typologies with trend deltas.
+  - *Acceptance Criteria:* Renders interactive Recharts bar/donut chart with drill-down click filter.
+- **#164** `feat/164-model-comparison-ui` — **Interactive Model Performance Comparison Charts**
+  - *Deliverable:* Recharts comparison of LR, RF, SVM, XGBoost, DistilBERT, BERT, and Hybrid metrics.
+  - *Acceptance Criteria:* Dynamically reads registered model evaluation JSON from `/api/v1/analytics/model-comparison/`.
+- **#165** `feat/165-risk-distribution-charts` — **Risk Score Histogram & Band Distribution Charts**
+  - *Deliverable:* Histogram of 0–100 risk scores overlaid with configurable threshold markers.
+  - *Acceptance Criteria:* Updates dynamically when filters change.
+- **#166** `feat/166-recruiter-risk-analytics` — **Recruiter Risk & Domain Analytics View**
+  - *Deliverable:* Breakdown of verified vs flagged vs disposable-domain recruiters and top risk drivers.
+  - *Acceptance Criteria:* Accessible to Fraud Analysts and Admins only.
+- **#167** `feat/167-pdf-analytics-export` — **Executive PDF Analytics Report Generator**
+  - *Deliverable:* Generates multi-section PDF analytics report with summary KPIs, tables, and methodology notes.
+  - *Acceptance Criteria:* Streams valid `%PDF` response with proper `Content-Disposition` filename.
+- **#168** `feat/168-csv-export` — **Filtered CSV Export Endpoint (Formula-Injection Safe)**
+  - *Deliverable:* Streaming CSV export sanitizing leading `=`, `+`, `-`, `@` cells to prevent CSV formula injection.
+  - *Acceptance Criteria:* Security test confirms formula-prefixed descriptions are neutralized in exported CSVs.
+- **#169** `feat/169-excel-export` — **Formatted Excel (`.xlsx`) Export Endpoint**
+  - *Deliverable:* `openpyxl`-generated `.xlsx` workbook with summary sheet + detailed records sheet.
+  - *Acceptance Criteria:* Opens cleanly in Excel/LibreOffice and enforces formula-safe string cells.
+- **#170** `feat/170-interactive-dashboard-filters` — **Global Interactive Analytics Filters**
+  - *Deliverable:* Shared filter bar (date range, risk band, scam category, channel, recruiter status) synchronized across charts and exports.
+  - *Acceptance Criteria:* Export URLs honor active UI filters identically.
+
+## Module 18: Security and Privacy (Issues #171–#180)
+- **#171** `feat/171-input-validation-schemas` — **Strict Input Validation & Payload Limits**
+  - *Deliverable:* Hardened DRF serializers enforcing max field lengths, type checks, and request body size limits.
+  - *Acceptance Criteria:* Fuzz/boundary tests reject oversized or malformed payloads with 400.
+- **#172** `feat/172-sqli-prevention-audit` — **SQL Injection Prevention & ORM Query Hardening**
+  - *Deliverable:* Codebase audit eliminating raw SQL string interpolation + Bandit/Semgrep CI rule.
+  - *Acceptance Criteria:* Zero raw unparameterized queries; security tests pass SQLi payload assertions.
+- **#173** `feat/173-xss-csp-protection` — **XSS Escaping & Content-Security-Policy Headers**
+  - *Deliverable:* Strict React escaping (no unsafe HTML injection) + Django CSP / `X-Content-Type-Options` / `X-Frame-Options` headers.
+  - *Acceptance Criteria:* Stored XSS payloads in job descriptions render inertly as plain text and fail injection checks.
+- **#174** `feat/174-csrf-cors-hardening` — **CSRF & Strict CORS Policy Configuration**
+  - *Deliverable:* Environment-driven CORS whitelist and CSRF protection for any cookie/session endpoints.
+  - *Acceptance Criteria:* Unauthorized cross-origin requests blocked cleanly in integration tests.
+- **#175** `feat/175-api-rate-limiting` — **Tiered API Rate Limiting & Brute-Force Protection**
+  - *Deliverable:* DRF throttling scopes (`anon`, `auth_login`, `user`, `analysis_heavy`) backed by Redis/local cache.
+  - *Acceptance Criteria:* Exceeding login or analysis rate limits returns `429 Too Many Requests` with `Retry-After`.
+- **#176** `feat/176-secure-file-uploads` — **File Upload Quarantine, Magic-Byte & Antivirus Hook**
+  - *Deliverable:* Magic-byte inspection, randomized UUID storage filenames, non-executable storage permissions.
+  - *Acceptance Criteria:* Path traversal (`../../etc/passwd`) and MIME spoofing tests fail securely.
+- **#177** `feat/177-pii-data-masking` — **Sensitive Data Masking in Logs & Responses**
+  - *Deliverable:* Utility masking emails, phone numbers, SSN/bank patterns in logs, public views, and exports.
+  - *Acceptance Criteria:* Unit tests verify zero unmasked PII leaks into application logs.
+- **#178** `feat/178-field-encryption` — **At-Rest Field Encryption for Sensitive Artifacts**
+  - *Deliverable:* Fernet/AES symmetric encryption helper for sensitive contact/document tokens using rotated env key.
+  - *Acceptance Criteria:* Stored DB columns are ciphertext; authorized decryption works transparently.
+- **#179** `feat/179-immutable-audit-logging` — **Tamper-Evident Audit Logging Middleware**
+  - *Deliverable:* Signal/middleware capturing auth, RBAC, config, moderation, and deletion events.
+  - *Acceptance Criteria:* Audit records cannot be modified or deleted via API or admin endpoints.
+- **#180** `feat/180-data-retention-deletion` — **Data Retention & GDPR-Style Deletion Controls**
+  - *Deliverable:* User account/history deletion endpoint + Celery scheduled purge task honoring `retention_days`.
+  - *Acceptance Criteria:* Purged records remove raw PII while retaining anonymized statistical counts.
+
+## Module 19: Testing and Quality Assurance (Issues #181–#190)
+- **#181** `test/181-backend-unit-coverage` — **Backend Unit Test Suite & Coverage Gate**
+  - *Deliverable:* Pytest configuration enforcing >=85% coverage across domain services.
+  - *Acceptance Criteria:* Coverage report runs automatically in GitHub Actions.
+- **#182** `test/182-integration-workflow-tests` — **Multi-App Integration Test Suite**
+  - *Deliverable:* End-to-end backend workflows (Register -> Verify -> Analyze Job -> Report -> Analyst Moderate).
+  - *Acceptance Criteria:* Full lifecycle passes deterministically on SQLite & PostgreSQL service container.
+- **#183** `test/183-api-contract-tests` — **OpenAPI Schema & Contract Compliance Tests**
+  - *Deliverable:* Automated validation that live DRF endpoints match OpenAPI schema specifications.
+  - *Acceptance Criteria:* Zero schema generation warnings or undocumented endpoints.
+- **#184** `test/184-frontend-vitest-suite` — **Frontend Component & Hook Unit Tests (Vitest)**
+  - *Deliverable:* Vitest + React Testing Library tests for forms, risk gauge, auth context, and theme toggle.
+  - *Acceptance Criteria:* All component tests pass cleanly via `npm test`.
+- **#185** `test/185-playwright-e2e-suite` — **Playwright End-to-End Browser Test Suite**
+  - *Deliverable:* E2E flows for login, job analysis submission, XAI view, dark mode, and admin threshold update.
+  - *Acceptance Criteria:* Playwright suite passes against running stack in CI headless Chromium.
+- **#186** `test/186-auth-rbac-security-tests` — **Authentication & RBAC Penetration Test Suite**
+  - *Deliverable:* Automated checks for IDOR (cross-user access), privilege escalation, and expired JWT reuse.
+  - *Acceptance Criteria:* Zero unauthorized data exposure across all endpoints.
+- **#187** `test/187-security-scanning-suite` — **Automated SAST & Dependency Vulnerability Checks**
+  - *Deliverable:* Bandit, pip-audit/safety, and npm audit checks integrated into test suite & CI.
+  - *Acceptance Criteria:* Zero critical/high unresolved vulnerabilities in production dependencies.
+- **#188** `test/188-ml-model-validation-tests` — **ML/DL Model Behavioral & Invariance Tests**
+  - *Deliverable:* Pytest suite testing model loading, missing-input handling, probability bounds `[0,1]`, and directional scam sensitivity.
+  - *Acceptance Criteria:* Clear scam fixtures consistently score higher than clean benchmark job fixtures.
+- **#189** `test/189-performance-load-tests` — **API & Inference Performance Benchmark Suite**
+  - *Deliverable:* Latency benchmark script/Locust/pytest-benchmark validating <1.5s p95 synchronous prediction target.
+  - *Acceptance Criteria:* Benchmark metrics recorded cleanly without memory leaks.
+- **#190** `test/190-accessibility-axe-tests` — **WCAG Accessibility Test Suite (Playwright + axe-core)**
+  - *Deliverable:* Automated accessibility scans across key pages in both light and dark modes.
+  - *Acceptance Criteria:* Zero critical/serious WCAG 2.1 AA violations.
+
+## Module 20: Deployment and Documentation (Issues #191–#200)
+- **#191** `feat/191-dockerfiles-multistage` — **Production Multi-Stage Dockerfiles (Backend & Frontend)**
+  - *Deliverable:* Non-root user containers, slim Python & Nginx static frontend builds.
+  - *Acceptance Criteria:* Containers build cleanly and pass healthchecks.
+- **#192** `feat/192-env-config-validation` — **Startup Environment Validation & Settings Split**
+  - *Deliverable:* Split `settings/base.py`, `dev.py`, `prod.py` with fail-fast validation for missing production secrets.
+  - *Acceptance Criteria:* Refuses to start in prod mode with `DEBUG=True` or default secret key.
+- **#193** `feat/193-db-migration-entrypoint` — **Automated Migration & Seed Management Commands**
+  - *Deliverable:* Idempotent `wait_for_db`, migration entrypoint, and `seed_demo_data` command.
+  - *Acceptance Criteria:* Clean cold start boots PostgreSQL, runs migrations, and seeds initial system config.
+- **#194** `feat/194-github-actions-cicd` — **Full GitHub Actions CI/CD Workflows**
+  - *Deliverable:* Workflows for backend pytest, frontend lint/build/test, Playwright E2E, Bandit security scan, and Docker build.
+  - *Acceptance Criteria:* All checks execute automatically on PRs targeting `main`.
+- **#195** `docs/195-openapi-swagger-docs` — **Interactive OpenAPI / Swagger / Redoc Integration**
+  - *Deliverable:* `drf-spectacular` live schema generation and documented serializer examples.
+  - *Acceptance Criteria:* `/api/v1/docs/` renders interactive endpoints cleanly.
+- **#196** `docs/196-installation-guide` — **Local & Docker Installation Guide**
+  - *Deliverable:* `docs/INSTALLATION.md` covering Windows, macOS, Linux, Docker, and optional external credentials.
+  - *Acceptance Criteria:* Fresh environment setup verified step-by-step against instructions.
+- **#197** `docs/197-user-manual` — **Role-Based User Manual**
+  - *Deliverable:* `docs/USER_MANUAL.md` guiding Job Seekers, Recruiters, Fraud Analysts, and Administrators.
+  - *Acceptance Criteria:* Documents every dashboard flow and risk-interpretation guidance.
+- **#198** `docs/198-developer-guide` — **Developer & ML Extension Guide**
+  - *Deliverable:* `docs/DEVELOPER_GUIDE.md` detailing adding new ML models, scam detectors, and React modules.
+  - *Acceptance Criteria:* Includes clear examples, testing commands, and PR checklist.
+- **#199** `docs/199-architecture-deep-dive` — **Production Architecture & Threat Model Update**
+  - *Deliverable:* Updates `docs/ARCHITECTURE.md` with finalized deployment topology, data flows, and STRIDE threat mitigations.
+  - *Acceptance Criteria:* Diagrams and component specs match implemented codebase 1:1.
+- **#200** `docs/200-deployment-runbook` — **Production Deployment & Operations Runbook**
+  - *Deliverable:* `docs/DEPLOYMENT_GUIDE.md` covering HTTPS/TLS, reverse proxy, Redis/Postgres backups, scaling, and rollback.
+  - *Acceptance Criteria:* Complete operational checklist verified against `deployment/` configs.
