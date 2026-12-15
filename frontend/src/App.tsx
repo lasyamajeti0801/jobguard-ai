@@ -13,6 +13,7 @@ import {
   UserCheck,
   X,
 } from "lucide-react";
+import { RiskScoreGauge } from "./components/RiskScoreGauge";
 
 interface HealthPayload {
   service: string;
@@ -34,6 +35,7 @@ export default function App() {
   const [darkMode, setDarkMode] = useState<boolean>(false);
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(false);
   const [activeNav, setActiveNav] = useState<string>("overview");
+  const [previewScore, setPreviewScore] = useState<number>(74);
   const [health, setHealth] = useState<HealthPayload | null>(null);
   const [healthError, setHealthError] = useState<string | null>(null);
 
@@ -186,8 +188,29 @@ export default function App() {
                   Project Backlog
                 </span>
                 <p className="mt-2 text-lg font-semibold">20 Modules / 200 Tasks</p>
-                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Baseline milestone ready</p>
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Milestone M4 ready</p>
               </div>
+            </section>
+
+            <section className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-900">
+                <label
+                  htmlFor="risk-gauge-preview"
+                  className="text-xs font-medium text-slate-700 dark:text-slate-200"
+                >
+                  Interactive Risk Band Preview: <span className="font-semibold">{previewScore}/100</span>
+                </label>
+                <input
+                  id="risk-gauge-preview"
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={previewScore}
+                  onChange={(e) => setPreviewScore(Number(e.target.value))}
+                  className="w-full max-w-xs accent-indigo-600"
+                />
+              </div>
+              <RiskScoreGauge score={previewScore} confidence={0.88} uncertainty={0.12} />
             </section>
           </main>
         </div>
