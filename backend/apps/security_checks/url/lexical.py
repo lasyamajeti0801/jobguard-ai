@@ -5,8 +5,11 @@ from __future__ import annotations
 from collections import Counter
 import ipaddress
 import math
+import re
 from typing import Any
 from urllib.parse import parse_qs, urlparse
+
+SCHEME_PREFIX_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
 
 
 def shannon_entropy(text: str) -> float:
@@ -34,13 +37,17 @@ def is_ip_literal(host: str) -> bool:
 def decompose_url(raw_url: str | None) -> dict[str, Any]:
     """Decompose a URL into scheme, host, TLD, depth, query params, @ traps, and entropy."""
     raw = (raw_url or "").strip()
-    candidate = raw if "://" in raw else f"http://{raw}" if raw else ""
+    has_scheme = bool(SCHEME_PREFIX_RE.match(raw))
+    candidate = raw if has_scheme else f"http://{raw}" if raw else ""
     parsed = urlparse(candidate)
 
     scheme = (parsed.scheme or "").lower()
     netloc = (parsed.netloc or "").lower()
     host = (parsed.hostname or "").lower().rstrip(".")
-    port = parsed.port
+    try:
+        port = parsed.port
+    except ValueError:
+        port = None
     has_at_trap = "@" in netloc or "@" in raw.split("?", 1)[0]
     ip_host = is_ip_literal(host)
 
