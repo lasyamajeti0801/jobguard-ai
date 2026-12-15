@@ -12,6 +12,7 @@ from apps.jobs.analyzers.location_analyzer import analyze_location_consistency
 from apps.jobs.analyzers.salary_analyzer import analyze_salary
 from apps.jobs.analyzers.title_analyzer import analyze_job_title
 from apps.jobs.models import JobPosting
+from apps.security_checks.url.scorer import score_url_risk
 
 RESPONSIBLE_AI_DISCLAIMER = (
     "Risk scores and consistency flags are probabilistic indicators for decision support "
@@ -37,6 +38,14 @@ def evaluate_job_posting(job: JobPosting) -> JobPosting:
         "\n".join([job.title, job.description, job.requirements, job.contact_email, job.contact_phone])
     )
     completeness_res = compute_completeness_score(job)
+    url_res = (
+        score_url_risk(
+            raw_url=job.application_url,
+            declared_company_name=job.company_name,
+        )
+        if (job.application_url or "").strip()
+        else None
+    )
 
     all_indicators: list[str] = (
         title_res["flags"]
@@ -45,6 +54,7 @@ def evaluate_job_posting(job: JobPosting) -> JobPosting:
         + emp_res["flags"]
         + loc_res["flags"]
         + contact_res["flags"]
+        + (url_res["risk_indicators"] if url_res else [])
     )
     structural_risk = round(
         min(
@@ -69,6 +79,7 @@ def evaluate_job_posting(job: JobPosting) -> JobPosting:
         "location": loc_res,
         "contacts": contact_res,
         "completeness": completeness_res,
+        "url_check": url_res,
     }
     job.completeness_score = completeness_res["completeness_score"]
     job.consistency_flags = flags
