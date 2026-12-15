@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -9,8 +10,14 @@ from rest_framework.views import APIView
 
 from apps.accounts.permissions import IsAdmin, IsAnalystOrAdmin
 from apps.analysis.models import ScoringConfig
+from apps.analysis.orchestrator import run_unified_prediction
 from apps.analysis.scam_detectors.aggregator import classify_scam_typologies
-from apps.analysis.serializers import ScamTypologyRequestSerializer, ScoringConfigSerializer
+from apps.analysis.serializers import (
+    RealtimeScoreRequestSerializer,
+    ScamTypologyRequestSerializer,
+    ScoringConfigSerializer,
+)
+from apps.jobs.models import JobPosting
 
 
 class ScamTypologyView(APIView):
@@ -51,3 +58,17 @@ class ScoringConfigView(APIView):
         serializer.is_valid(raise_exception=True)
         updated = serializer.save(updated_by=request.user)
         return Response(ScoringConfigSerializer(updated).data)
+
+
+class RealtimeScoreView(APIView):
+    """Unified prediction orchestration endpoint persisting JobPosting, AnalysisResult, and XAIExplanation."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request: Request) -> Response:
+        serializer = RealtimeScoreRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        job = JobPosting.objects.create(submitted_by=request.user, **serializer.validated_data)
+        recruiter_profile = getattr(request.user, "recruiter_profile", None)
+        payload = run_unified_prediction(job, recruiter_profile=recruiter_profile)
+        return Response(payload, status=status.HTTP_201_CREATED)
