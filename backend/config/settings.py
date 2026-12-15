@@ -33,6 +33,7 @@ INSTALLED_APPS = [
     # Project apps
     "apps.core",
     "apps.accounts",
+    "apps.recruiters",
     "apps.jobs",
     "apps.analysis",
 ]
