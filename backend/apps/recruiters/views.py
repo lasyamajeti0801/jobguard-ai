@@ -26,6 +26,7 @@ from apps.recruiters.serializers import (
     VerificationRequestSerializer,
     VerificationReviewSerializer,
 )
+from apps.recruiters.services.risk_assessment import assess_recruiter_risk
 
 
 def get_or_create_recruiter_profile(user) -> RecruiterProfile:
@@ -54,6 +55,8 @@ class RecruiterMeView(APIView):
         serializer = RecruiterProfileUpdateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         updated = serializer.update_profile(profile, serializer.validated_data)
+        assess_recruiter_risk(updated)
+        updated.refresh_from_db()
         return Response(RecruiterProfileSerializer(updated).data)
 
 
@@ -170,3 +173,17 @@ class RecruiterNotificationListView(APIView):
         profile = get_or_create_recruiter_profile(request.user)
         notes = profile.notifications.all()
         return Response(RecruiterNotificationSerializer(notes, many=True).data)
+
+
+class RecruiterRiskAssessmentView(APIView):
+    """Unified recruiter risk score and public verification badge endpoint."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request: Request, recruiter_id) -> Response:
+        profile = get_object_or_404(
+            RecruiterProfile.objects.select_related("user", "company"),
+            id=recruiter_id,
+        )
+        assessment = assess_recruiter_risk(profile)
+        return Response(assessment)
