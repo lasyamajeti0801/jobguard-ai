@@ -6,7 +6,12 @@ from typing import Any
 
 from rest_framework import serializers
 
-from apps.recruiters.models import Company, RecruiterProfile
+from apps.recruiters.models import (
+    Company,
+    RecruiterNotification,
+    RecruiterProfile,
+    VerificationRequest,
+)
 
 
 class CompanySerializer(serializers.ModelSerializer):
@@ -102,3 +107,49 @@ class RecruiterProfileUpdateSerializer(serializers.Serializer):
 
         profile.save()
         return profile
+
+
+class VerificationRequestSerializer(serializers.ModelSerializer):
+    recruiter_email = serializers.EmailField(source="recruiter.user.email", read_only=True)
+    reviewed_by_email = serializers.EmailField(source="reviewed_by.email", read_only=True, default=None)
+
+    class Meta:
+        model = VerificationRequest
+        fields = [
+            "id",
+            "recruiter",
+            "recruiter_email",
+            "document_path",
+            "notes",
+            "status",
+            "reviewed_by",
+            "reviewed_by_email",
+            "review_comment",
+            "created_at",
+            "reviewed_at",
+        ]
+        read_only_fields = [
+            "id",
+            "recruiter",
+            "status",
+            "reviewed_by",
+            "review_comment",
+            "created_at",
+            "reviewed_at",
+        ]
+
+
+class VerificationRequestCreateSerializer(serializers.Serializer):
+    document_path = serializers.CharField(max_length=500, required=True, allow_blank=False)
+    notes = serializers.CharField(required=False, allow_blank=True, default="")
+
+
+class VerificationReviewSerializer(serializers.Serializer):
+    decision = serializers.ChoiceField(choices=["APPROVE", "FLAG", "REJECT"])
+    review_comment = serializers.CharField(required=False, allow_blank=True, default="")
+
+
+class RecruiterNotificationSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = RecruiterNotification
+        fields = ["id", "title", "message", "status_snapshot", "is_read", "created_at"]
