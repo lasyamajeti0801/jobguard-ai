@@ -16,12 +16,19 @@ from apps.accounts.models import User
 from apps.accounts.serializers import (
     LoginSerializer,
     LogoutSerializer,
+    PasswordResetConfirmSerializer,
+    PasswordResetRequestSerializer,
     RegisterSerializer,
     ResendVerificationSerializer,
     UserSerializer,
     VerifyEmailSerializer,
 )
-from apps.accounts.tokens import send_verification_email, verify_email_verification_token
+from apps.accounts.tokens import (
+    send_password_reset_email,
+    send_verification_email,
+    verify_email_verification_token,
+    verify_password_reset_token,
+)
 
 
 class RegisterView(APIView):
@@ -134,3 +141,41 @@ class ResendVerificationView(APIView):
             {"message": "If an unverified account exists for that email, a verification link has been sent."},
             status=status.HTTP_200_OK,
         )
+
+
+class PasswordResetRequestView(APIView):
+    """Initiate password reset flow without leaking account existence."""
+
+    permission_classes = [AllowAny]
+
+    def post(self, request: Request) -> Response:
+        serializer = PasswordResetRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        email = serializer.validated_data["email"].strip().lower()
+        user = User.objects.filter(email=email, is_active=True).first()
+        if user:
+            send_password_reset_email(user)
+        return Response(
+            {"message": "If an account exists for that email, a password reset token has been sent."},
+            status=status.HTTP_200_OK,
+        )
+
+
+class PasswordResetConfirmView(APIView):
+    """Complete password reset using a valid one-time signed token."""
+
+    permission_classes = [AllowAny]
+
+    def post(self, request: Request) -> Response:
+        serializer = PasswordResetConfirmSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            user = verify_password_reset_token(serializer.validated_data["token"])
+        except signing.SignatureExpired:
+            return Response({"detail": "Password reset token has expired."}, status=status.HTTP_400_BAD_REQUEST)
+        except signing.BadSignature:
+            return Response({"detail": "Invalid or already used password reset token."}, status=status.HTTP_400_BAD_REQUEST)
+
+        user.set_password(serializer.validated_data["new_password"])
+        user.save(update_fields=["password", "updated_at"])
+        return Response({"message": "Password has been reset successfully."}, status=status.HTTP_200_OK)

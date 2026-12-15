@@ -116,3 +116,20 @@ class ResendVerificationSerializer(serializers.Serializer):
     """Accept email address to resend verification email."""
 
     email = serializers.EmailField()
+
+
+class PasswordResetRequestSerializer(serializers.Serializer):
+    """Accept email address to initiate password reset."""
+
+    email = serializers.EmailField()
+
+
+class PasswordResetConfirmSerializer(serializers.Serializer):
+    """Validate password reset token and new password."""
+
+    token = serializers.CharField()
+    new_password = serializers.CharField(write_only=True, min_length=10, style={"input_type": "password"})
+
+    def validate_new_password(self, value: str) -> str:
+        validate_password(value)
+        return value
