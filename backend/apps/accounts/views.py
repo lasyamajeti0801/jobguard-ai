@@ -7,6 +7,7 @@ from datetime import datetime, timezone as dt_timezone
 from django.core import signing
 from django.utils import timezone
 from rest_framework import status
+from rest_framework.exceptions import AuthenticationFailed
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -16,8 +17,9 @@ from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, Ou
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenRefreshView
 
-from apps.accounts.models import User, UserSession
+from apps.accounts.models import LoginActivity, User, UserSession
 from apps.accounts.serializers import (
+    LoginActivitySerializer,
     LoginSerializer,
     LogoutSerializer,
     PasswordResetConfirmSerializer,
@@ -63,28 +65,53 @@ class RegisterView(APIView):
 
 
 class LoginView(APIView):
-    """Issue JWT access and rotating refresh tokens and record active session."""
+    """Issue JWT access and rotating refresh tokens and record session + login activity."""
 
     permission_classes = [AllowAny]
 
     def post(self, request: Request) -> Response:
+        ip_address = _get_client_ip(request)
+        user_agent = (request.META.get("HTTP_USER_AGENT") or "")[:500]
+        raw_email = str(request.data.get("email", "")).strip().lower()
+
         serializer = LoginSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
+        try:
+            serializer.is_valid(raise_exception=True)
+        except AuthenticationFailed as exc:
+            matched_user = User.objects.filter(email=raw_email).first() if raw_email else None
+            LoginActivity.objects.create(
+                user=matched_user,
+                email_attempted=raw_email[:255],
+                ip_address=ip_address,
+                user_agent=user_agent,
+                success=False,
+                failure_reason=str(exc.detail)[:100],
+            )
+            raise
+
         payload = serializer.validated_data
+        user = payload["user"]
         expires_at = datetime.fromtimestamp(payload["exp"], tz=dt_timezone.utc)
         session = UserSession.objects.create(
-            user=payload["user"],
+            user=user,
             jti=payload["jti"],
-            ip_address=_get_client_ip(request),
-            user_agent=(request.META.get("HTTP_USER_AGENT") or "")[:500],
+            ip_address=ip_address,
+            user_agent=user_agent,
             expires_at=expires_at,
+        )
+        LoginActivity.objects.create(
+            user=user,
+            email_attempted=user.email,
+            ip_address=ip_address,
+            user_agent=user_agent,
+            success=True,
         )
         return Response(
             {
                 "access": payload["access"],
                 "refresh": payload["refresh"],
                 "session_id": str(session.id),
-                "user": UserSerializer(payload["user"]).data,
+                "user": UserSerializer(user).data,
             },
             status=status.HTTP_200_OK,
         )
@@ -172,6 +199,16 @@ class SessionRevokeView(APIView):
                 BlacklistedToken.objects.get_or_create(token=outstanding)
 
         return Response({"message": "Session revoked."}, status=status.HTTP_200_OK)
+
+
+class LoginHistoryListView(APIView):
+    """Return login activity history for the authenticated user."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request: Request) -> Response:
+        activities = LoginActivity.objects.filter(user=request.user)[:50]
+        return Response(LoginActivitySerializer(activities, many=True).data, status=status.HTTP_200_OK)
 
 
 class VerifyEmailView(APIView):
