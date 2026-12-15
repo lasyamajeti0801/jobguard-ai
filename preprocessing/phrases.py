@@ -59,6 +59,18 @@ SUSPICIOUS_PHRASE_CATALOG: dict[str, tuple[str, ...]] = {
 }
 
 
+_COMPILED_PHRASES: list[tuple[str, str, re.Pattern[str], str]] = [
+    (
+        category,
+        phrase,
+        re.compile(rf"\b{re.escape(phrase)}\b", re.IGNORECASE),
+        lemmatize_text(phrase),
+    )
+    for category, phrases in SUSPICIOUS_PHRASE_CATALOG.items()
+    for phrase in phrases
+]
+
+
 def match_suspicious_phrases(text: str | None) -> dict[str, Any]:
     """Find suspicious recruitment phrases with category tags and character offsets."""
     raw = text or ""
@@ -74,41 +86,37 @@ def match_suspicious_phrases(text: str | None) -> dict[str, Any]:
     matched_categories: set[str] = set()
     seen_phrases: set[str] = set()
 
-    for category, phrases in SUSPICIOUS_PHRASE_CATALOG.items():
-        for phrase in phrases:
-            pattern = re.compile(rf"\b{re.escape(phrase)}\b", re.IGNORECASE)
-            for m in pattern.finditer(raw):
-                matched_categories.add(category)
-                seen_phrases.add(phrase)
-                matches.append(
-                    {
-                        "category": category,
-                        "phrase": phrase,
-                        "matched_text": m.group(0),
-                        "start": m.start(),
-                        "end": m.end(),
-                    }
-                )
+    for category, phrase, pattern, _lemma_phrase in _COMPILED_PHRASES:
+        for m in pattern.finditer(raw):
+            matched_categories.add(category)
+            seen_phrases.add(phrase)
+            matches.append(
+                {
+                    "category": category,
+                    "phrase": phrase,
+                    "matched_text": m.group(0),
+                    "start": m.start(),
+                    "end": m.end(),
+                }
+            )
 
     # Lemma-level fallback for inflected variants (e.g., "registration fees")
     lemmatized = lemmatize_text(raw)
-    for category, phrases in SUSPICIOUS_PHRASE_CATALOG.items():
-        for phrase in phrases:
-            if phrase in seen_phrases:
-                continue
-            lemma_phrase = lemmatize_text(phrase)
-            if lemma_phrase and lemma_phrase in lemmatized:
-                matched_categories.add(category)
-                seen_phrases.add(phrase)
-                matches.append(
-                    {
-                        "category": category,
-                        "phrase": phrase,
-                        "matched_text": phrase,
-                        "start": -1,
-                        "end": -1,
-                    }
-                )
+    for category, phrase, _pattern, lemma_phrase in _COMPILED_PHRASES:
+        if phrase in seen_phrases:
+            continue
+        if lemma_phrase and lemma_phrase in lemmatized:
+            matched_categories.add(category)
+            seen_phrases.add(phrase)
+            matches.append(
+                {
+                    "category": category,
+                    "phrase": phrase,
+                    "matched_text": phrase,
+                    "start": -1,
+                    "end": -1,
+                }
+            )
 
     score = min(1.0, 0.28 * len(matched_categories) + 0.12 * len(seen_phrases))
     return {
