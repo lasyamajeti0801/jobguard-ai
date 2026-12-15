@@ -4,8 +4,12 @@ from __future__ import annotations
 
 import uuid
 
+from django.conf import settings
 from django.db import models
 from django.utils import timezone
+
+from apps.analysis.risk_bands import ThresholdConfig
+from apps.analysis.scoring import DEFAULT_HYBRID_WEIGHTS
 
 
 class ModelType(models.TextChoices):
@@ -45,3 +49,52 @@ class ModelVersion(models.Model):
 
     def __str__(self) -> str:
         return f"{self.name}:{self.version_tag} ({self.model_type})"
+
+
+class ScoringConfig(models.Model):
+    """Singleton database configuration for risk band thresholds and ensemble weights."""
+
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
+    threshold_low_max = models.FloatField(default=20.0)
+    threshold_moderate_max = models.FloatField(default=40.0)
+    threshold_suspicious_max = models.FloatField(default=60.0)
+    threshold_high_max = models.FloatField(default=80.0)
+    ensemble_weights = models.JSONField(default=dict, blank=True)
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="scoring_config_updates",
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "analysis_scoring_config"
+
+    @classmethod
+    def get_solo(cls) -> "ScoringConfig":
+        """Return singleton ScoringConfig row, creating defaults if absent."""
+        obj, _ = cls.objects.get_or_create(
+            id=1,
+            defaults={"ensemble_weights": dict(DEFAULT_HYBRID_WEIGHTS)},
+        )
+        if not obj.ensemble_weights:
+            obj.ensemble_weights = dict(DEFAULT_HYBRID_WEIGHTS)
+            obj.save(update_fields=["ensemble_weights"])
+        return obj
+
+    def to_threshold_config(self) -> ThresholdConfig:
+        """Convert DB thresholds to a validated ThresholdConfig instance."""
+        return ThresholdConfig(
+            low_max=self.threshold_low_max,
+            moderate_max=self.threshold_moderate_max,
+            suspicious_max=self.threshold_suspicious_max,
+            high_max=self.threshold_high_max,
+        )
+
+    def __str__(self) -> str:
+        return (
+            f"ScoringConfig(thresholds={self.threshold_low_max}/"
+            f"{self.threshold_moderate_max}/{self.threshold_suspicious_max}/{self.threshold_high_max})"
+        )
