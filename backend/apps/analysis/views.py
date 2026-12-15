@@ -7,8 +7,10 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.accounts.permissions import IsAdmin, IsAnalystOrAdmin
+from apps.analysis.models import ScoringConfig
 from apps.analysis.scam_detectors.aggregator import classify_scam_typologies
-from apps.analysis.serializers import ScamTypologyRequestSerializer
+from apps.analysis.serializers import ScamTypologyRequestSerializer, ScoringConfigSerializer
 
 
 class ScamTypologyView(APIView):
@@ -29,3 +31,23 @@ class ScamTypologyView(APIView):
             employment_type=data.get("employment_type", "UNKNOWN"),
         )
         return Response(result)
+
+
+class ScoringConfigView(APIView):
+    """Read (Analyst/Admin) or update (Admin) singleton risk thresholds and ensemble weights."""
+
+    def get_permissions(self):
+        if self.request.method == "PATCH":
+            return [IsAdmin()]
+        return [IsAnalystOrAdmin()]
+
+    def get(self, request: Request) -> Response:
+        cfg = ScoringConfig.get_solo()
+        return Response(ScoringConfigSerializer(cfg).data)
+
+    def patch(self, request: Request) -> Response:
+        cfg = ScoringConfig.get_solo()
+        serializer = ScoringConfigSerializer(cfg, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        updated = serializer.save(updated_by=request.user)
+        return Response(ScoringConfigSerializer(updated).data)
