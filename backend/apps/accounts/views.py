@@ -19,11 +19,13 @@ from rest_framework_simplejwt.views import TokenRefreshView
 
 from apps.accounts.models import LoginActivity, User, UserSession
 from apps.accounts.serializers import (
+    ChangePasswordSerializer,
     LoginActivitySerializer,
     LoginSerializer,
     LogoutSerializer,
     PasswordResetConfirmSerializer,
     PasswordResetRequestSerializer,
+    ProfileUpdateSerializer,
     RegisterSerializer,
     ResendVerificationSerializer,
     UserSerializer,
@@ -296,3 +298,40 @@ class PasswordResetConfirmView(APIView):
         user.set_password(serializer.validated_data["new_password"])
         user.save(update_fields=["password", "updated_at"])
         return Response({"message": "Password has been reset successfully."}, status=status.HTTP_200_OK)
+
+
+class MeProfileView(APIView):
+    """Retrieve or update the authenticated user's profile and settings."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request: Request) -> Response:
+        return Response(UserSerializer(request.user).data, status=status.HTTP_200_OK)
+
+    def patch(self, request: Request) -> Response:
+        serializer = ProfileUpdateSerializer(request.user, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(UserSerializer(request.user).data, status=status.HTTP_200_OK)
+
+
+class ChangePasswordView(APIView):
+    """Change authenticated user's password and revoke active sessions."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request: Request) -> Response:
+        serializer = ChangePasswordSerializer(data=request.data, context={"request": request})
+        serializer.is_valid(raise_exception=True)
+        user = request.user
+        user.set_password(serializer.validated_data["new_password"])
+        user.save(update_fields=["password", "updated_at"])
+
+        # Revoke active sessions and blacklist their refresh tokens
+        active_sessions = UserSession.objects.filter(user=user, revoked_at__isnull=True)
+        jtis = list(active_sessions.values_list("jti", flat=True))
+        active_sessions.update(revoked_at=timezone.now())
+        for outstanding in OutstandingToken.objects.filter(jti__in=jtis):
+            BlacklistedToken.objects.get_or_create(token=outstanding)
+
+        return Response({"message": "Password changed and active sessions revoked."}, status=status.HTTP_200_OK)

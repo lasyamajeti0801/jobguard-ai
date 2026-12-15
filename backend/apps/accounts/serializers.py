@@ -155,6 +155,41 @@ class UserSessionSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
+class ProfileUpdateSerializer(serializers.ModelSerializer):
+    """Allow updating user profile and preferences while locking role and email."""
+
+    class Meta:
+        model = User
+        fields = ["full_name", "notification_prefs", "security_settings"]
+
+    def validate_notification_prefs(self, value: Any) -> dict[str, Any]:
+        if not isinstance(value, dict):
+            raise serializers.ValidationError("notification_prefs must be a JSON object.")
+        return value
+
+    def validate_security_settings(self, value: Any) -> dict[str, Any]:
+        if not isinstance(value, dict):
+            raise serializers.ValidationError("security_settings must be a JSON object.")
+        return value
+
+
+class ChangePasswordSerializer(serializers.Serializer):
+    """Require current password before updating to a validated new password."""
+
+    current_password = serializers.CharField(write_only=True, trim_whitespace=False)
+    new_password = serializers.CharField(write_only=True, min_length=10, style={"input_type": "password"})
+
+    def validate_current_password(self, value: str) -> str:
+        user = self.context["request"].user
+        if not user.check_password(value):
+            raise serializers.ValidationError("Current password is incorrect.")
+        return value
+
+    def validate_new_password(self, value: str) -> str:
+        validate_password(value, user=self.context["request"].user)
+        return value
+
+
 class LoginActivitySerializer(serializers.ModelSerializer):
     """Expose login activity audit records to the owning user."""
 
@@ -170,3 +205,38 @@ class LoginActivitySerializer(serializers.ModelSerializer):
             "created_at",
         ]
         read_only_fields = fields
+
+
+class ProfileUpdateSerializer(serializers.ModelSerializer):
+    """Allow updating user profile and preferences while locking role and email."""
+
+    class Meta:
+        model = User
+        fields = ["full_name", "notification_prefs", "security_settings"]
+
+    def validate_notification_prefs(self, value: Any) -> dict[str, Any]:
+        if not isinstance(value, dict):
+            raise serializers.ValidationError("notification_prefs must be a JSON object.")
+        return value
+
+    def validate_security_settings(self, value: Any) -> dict[str, Any]:
+        if not isinstance(value, dict):
+            raise serializers.ValidationError("security_settings must be a JSON object.")
+        return value
+
+
+class ChangePasswordSerializer(serializers.Serializer):
+    """Require current password before updating to a validated new password."""
+
+    current_password = serializers.CharField(write_only=True, trim_whitespace=False)
+    new_password = serializers.CharField(write_only=True, min_length=10, style={"input_type": "password"})
+
+    def validate_current_password(self, value: str) -> str:
+        user = self.context["request"].user
+        if not user.check_password(value):
+            raise serializers.ValidationError("Current password is incorrect.")
+        return value
+
+    def validate_new_password(self, value: str) -> str:
+        validate_password(value, user=self.context["request"].user)
+        return value
