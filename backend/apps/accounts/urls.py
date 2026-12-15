@@ -3,6 +3,7 @@
 from django.urls import path
 
 from apps.accounts.views import (
+    LoginHistoryListView,
     LoginView,
     LogoutView,
     PasswordResetConfirmView,
@@ -26,4 +27,5 @@ urlpatterns = [
     path("password-reset/confirm/", PasswordResetConfirmView.as_view(), name="auth-password-reset-confirm"),
     path("sessions/", SessionListView.as_view(), name="auth-session-list"),
     path("sessions/<uuid:session_id>/", SessionRevokeView.as_view(), name="auth-session-revoke"),
+    path("login-history/", LoginHistoryListView.as_view(), name="auth-login-history"),
 ]

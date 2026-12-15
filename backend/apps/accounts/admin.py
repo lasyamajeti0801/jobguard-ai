@@ -2,7 +2,15 @@
 
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
-from apps.accounts.models import User, UserSession
+from apps.accounts.models import LoginActivity, User, UserSession
+
+
+@admin.register(LoginActivity)
+class LoginActivityAdmin(admin.ModelAdmin):
+    list_display = ("email_attempted", "success", "failure_reason", "ip_address", "created_at")
+    list_filter = ("success",)
+    search_fields = ("email_attempted", "ip_address")
+    readonly_fields = ("id", "created_at")
 
 
 @admin.register(UserSession)

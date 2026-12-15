@@ -10,7 +10,7 @@ from rest_framework import serializers
 from rest_framework.exceptions import AuthenticationFailed
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from apps.accounts.models import User, UserRole, UserSession
+from apps.accounts.models import LoginActivity, User, UserRole, UserSession
 
 ALLOWED_PUBLIC_ROLES = {UserRole.JOB_SEEKER, UserRole.RECRUITER}
 
@@ -150,6 +150,23 @@ class UserSessionSerializer(serializers.ModelSerializer):
             "expires_at",
             "revoked_at",
             "is_active",
+            "created_at",
+        ]
+        read_only_fields = fields
+
+
+class LoginActivitySerializer(serializers.ModelSerializer):
+    """Expose login activity audit records to the owning user."""
+
+    class Meta:
+        model = LoginActivity
+        fields = [
+            "id",
+            "email_attempted",
+            "ip_address",
+            "user_agent",
+            "success",
+            "failure_reason",
             "created_at",
         ]
         read_only_fields = fields

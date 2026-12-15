@@ -131,3 +131,30 @@ class UserSession(models.Model):
     def __str__(self) -> str:
         status_label = "active" if self.is_active else "revoked/expired"
         return f"Session({self.user.email}, {status_label})"
+
+
+class LoginActivity(models.Model):
+    """Audit record of successful and failed login attempts."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="login_activities",
+    )
+    email_attempted = models.EmailField(max_length=255, db_index=True)
+    ip_address = models.CharField(max_length=64, blank=True, default="")
+    user_agent = models.TextField(blank=True, default="")
+    success = models.BooleanField(default=False, db_index=True)
+    failure_reason = models.CharField(max_length=100, blank=True, default="")
+    created_at = models.DateTimeField(default=timezone.now, editable=False, db_index=True)
+
+    class Meta:
+        db_table = "accounts_login_activity"
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        outcome = "SUCCESS" if self.success else f"FAILED ({self.failure_reason})"
+        return f"LoginActivity({self.email_attempted}: {outcome})"
