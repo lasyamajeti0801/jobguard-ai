@@ -66,7 +66,9 @@ def ensure_labels(repo: str) -> None:
     existing_raw = run_gh(["api", f"repos/{repo}/labels?per_page=100"])
     existing = {lbl["name"] for lbl in json.loads(existing_raw)}
     desired = [
-        ("module-1", "1d76db", "Module 1: Authentication and Authorization"),
+        (f"module-{i}", "1d76db", f"Module {i} backlog task")
+        for i in range(1, 21)
+    ] + [
         ("backend", "0e8a16", "Django backend implementation"),
         ("frontend", "fbca04", "React TypeScript frontend"),
         ("security", "d93f0b", "Security and RBAC"),
