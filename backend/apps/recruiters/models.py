@@ -115,3 +115,26 @@ class VerificationRequest(models.Model):
 
     def __str__(self) -> str:
         return f"VerificationRequest({self.recruiter_id}, {self.status})"
+
+
+class RecruiterNotification(models.Model):
+    """Notification generated when a recruiter's verification state changes."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    recruiter = models.ForeignKey(
+        RecruiterProfile,
+        on_delete=models.CASCADE,
+        related_name="notifications",
+    )
+    title = models.CharField(max_length=200)
+    message = models.TextField()
+    status_snapshot = models.CharField(max_length=20, choices=VerificationStatus.choices)
+    is_read = models.BooleanField(default=False)
+    created_at = models.DateTimeField(default=timezone.now, editable=False)
+
+    class Meta:
+        db_table = "recruiters_notification"
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        return f"RecruiterNotification({self.recruiter_id}, {self.status_snapshot})"
