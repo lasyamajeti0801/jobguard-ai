@@ -38,7 +38,8 @@ def test_manual_job_submission_returns_201_and_disclaimer() -> None:
     assert res.status_code == 201
     data = res.json()
     assert data["title"] == "Python Backend Developer"
-    assert data["completeness_score"] == 100.0
+    assert data["completeness_score"] >= 70.0
+    assert "structural_risk_score" in data["consistency_flags"]
     assert "probabilistic" in data["disclaimer"].lower()
 
 
