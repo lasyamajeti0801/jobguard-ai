@@ -191,7 +191,14 @@ def main() -> None:
             f"### Deliverable\n{t['deliverable']}\n\n"
             f"### Acceptance Criteria\n- [ ] {t['acceptance_criteria']}\n"
         )
-        label = "testing" if t["branch"].startswith("test/") else "backend"
+        if t["branch"].startswith("test/"):
+            label = "testing"
+        elif t["branch"].startswith("ml/"):
+            label = "ml-ai"
+        elif t["branch"].startswith("docs/"):
+            label = "docs"
+        else:
+            label = "backend"
         created = json.loads(
             run_gh(
                 [
