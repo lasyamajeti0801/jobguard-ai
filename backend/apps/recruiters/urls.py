@@ -6,6 +6,7 @@ from apps.recruiters.views import (
     DuplicateRecruiterClusterListView,
     RecruiterMeView,
     RecruiterNotificationListView,
+    RecruiterRiskAssessmentView,
     VerificationRequestListCreateView,
     VerificationRequestReviewView,
 )
@@ -20,4 +21,5 @@ urlpatterns = [
         VerificationRequestReviewView.as_view(),
         name="recruiters-verification-review",
     ),
+    path("<uuid:recruiter_id>/risk/", RecruiterRiskAssessmentView.as_view(), name="recruiters-risk"),
 ]
