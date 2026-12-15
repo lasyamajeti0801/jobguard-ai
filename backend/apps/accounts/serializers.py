@@ -104,3 +104,15 @@ class LogoutSerializer(serializers.Serializer):
         if not value.strip():
             raise serializers.ValidationError("Refresh token is required.")
         return value
+
+
+class VerifyEmailSerializer(serializers.Serializer):
+    """Validate email verification token submission."""
+
+    token = serializers.CharField()
+
+
+class ResendVerificationSerializer(serializers.Serializer):
+    """Accept email address to resend verification email."""
+
+    email = serializers.EmailField()
