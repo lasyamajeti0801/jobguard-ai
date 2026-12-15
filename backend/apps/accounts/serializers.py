@@ -1,11 +1,14 @@
-"""Serializers for account registration and user profiles."""
+"""Serializers for account registration, JWT authentication, and user profiles."""
 
 from __future__ import annotations
 
 from typing import Any
 
+from django.contrib.auth import authenticate
 from django.contrib.auth.password_validation import validate_password
 from rest_framework import serializers
+from rest_framework.exceptions import AuthenticationFailed
+from rest_framework_simplejwt.tokens import RefreshToken
 
 from apps.accounts.models import User, UserRole
 
@@ -65,3 +68,39 @@ class RegisterSerializer(serializers.ModelSerializer):
             full_name=validated_data["full_name"],
             role=validated_data.get("role", UserRole.JOB_SEEKER),
         )
+
+
+class LoginSerializer(serializers.Serializer):
+    """Authenticate email + password and issue rotating JWT pair."""
+
+    email = serializers.EmailField()
+    password = serializers.CharField(write_only=True, trim_whitespace=False)
+
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
+        email = attrs["email"].strip().lower()
+        password = attrs["password"]
+        user = authenticate(username=email, password=password)
+        if user is None:
+            raise AuthenticationFailed("Invalid email or password.")
+        if not user.is_active:
+            raise AuthenticationFailed("User account is disabled.")
+
+        refresh = RefreshToken.for_user(user)
+        refresh["role"] = user.role
+        return {
+            "user": user,
+            "access": str(refresh.access_token),
+            "refresh": str(refresh),
+            "jti": str(refresh["jti"]),
+        }
+
+
+class LogoutSerializer(serializers.Serializer):
+    """Blacklist the provided refresh token on logout."""
+
+    refresh = serializers.CharField()
+
+    def validate_refresh(self, value: str) -> str:
+        if not value.strip():
+            raise serializers.ValidationError("Refresh token is required.")
+        return value

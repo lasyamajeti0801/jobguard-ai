@@ -2,8 +2,16 @@
 
 from django.urls import path
 
-from apps.accounts.views import RegisterView
+from apps.accounts.views import (
+    LoginView,
+    LogoutView,
+    RegisterView,
+    RotatingTokenRefreshView,
+)
 
 urlpatterns = [
     path("register/", RegisterView.as_view(), name="auth-register"),
+    path("login/", LoginView.as_view(), name="auth-login"),
+    path("token/refresh/", RotatingTokenRefreshView.as_view(), name="auth-token-refresh"),
+    path("logout/", LogoutView.as_view(), name="auth-logout"),
 ]
