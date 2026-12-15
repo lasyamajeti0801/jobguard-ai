@@ -2,7 +2,15 @@
 
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
-from apps.accounts.models import User
+from apps.accounts.models import User, UserSession
+
+
+@admin.register(UserSession)
+class UserSessionAdmin(admin.ModelAdmin):
+    list_display = ("user", "ip_address", "created_at", "expires_at", "revoked_at")
+    list_filter = ("revoked_at",)
+    search_fields = ("user__email", "jti", "ip_address")
+    readonly_fields = ("id", "jti", "created_at")
 
 
 @admin.register(User)
