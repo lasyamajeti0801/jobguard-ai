@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import csv
+import io
+from typing import Any
+
 from django.db.models import Q, QuerySet
 from django.shortcuts import get_object_or_404
 from rest_framework import status
@@ -12,13 +16,15 @@ from rest_framework.views import APIView
 
 from apps.accounts.models import UserRole
 from apps.accounts.permissions import IsJobSeeker, IsOwnerOrAnalystOrAdmin
-from apps.jobs.models import JobPosting, SavedJob
+from apps.jobs.models import BulkJobBatch, JobPosting, SavedJob
 from apps.jobs.serializers import (
+    BulkJobBatchSerializer,
     JobPostingCreateSerializer,
     JobPostingDetailSerializer,
     SavedJobSerializer,
 )
 from apps.jobs.services import evaluate_job_posting
+from apps.jobs.tasks import dispatch_bulk_batch
 
 
 class JobAnalyzeView(APIView):
@@ -98,3 +104,54 @@ class SavedJobListView(APIView):
     def get(self, request: Request) -> Response:
         saved = SavedJob.objects.filter(user=request.user).select_related("job")
         return Response(SavedJobSerializer(saved, many=True).data, status=status.HTTP_200_OK)
+
+
+class BulkJobAnalyzeView(APIView):
+    """Ingest CSV upload or JSON list of job postings for batch analysis."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request: Request) -> Response:
+        rows: list[dict[str, Any]] = []
+        filename = "payload.json"
+
+        uploaded = request.FILES.get("file")
+        if uploaded is not None:
+            filename = uploaded.name[:255]
+            raw_text = uploaded.read().decode("utf-8", errors="replace")
+            reader = csv.DictReader(io.StringIO(raw_text))
+            rows = [dict(row) for row in reader]
+        elif isinstance(request.data.get("items"), list):
+            rows = [item for item in request.data["items"] if isinstance(item, dict)]
+        else:
+            return Response(
+                {"detail": "Provide either a CSV file upload ('file') or JSON array ('items')."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if not rows:
+            return Response(
+                {"detail": "No job posting rows found in batch input."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        batch = BulkJobBatch.objects.create(
+            uploaded_by=request.user,
+            filename=filename,
+            total_rows=len(rows),
+        )
+        dispatch_bulk_batch(batch, rows)
+        batch.refresh_from_db()
+        return Response(BulkJobBatchSerializer(batch).data, status=status.HTTP_202_ACCEPTED)
+
+
+class BulkJobBatchDetailView(APIView):
+    """Retrieve bulk analysis batch progress and summary."""
+
+    permission_classes = [IsAuthenticated, IsOwnerOrAnalystOrAdmin]
+    owner_field = "uploaded_by"
+
+    def get(self, request: Request, batch_id: str) -> Response:
+        batch = get_object_or_404(BulkJobBatch, id=batch_id)
+        self.check_object_permissions(request, batch)
+        return Response(BulkJobBatchSerializer(batch).data, status=status.HTTP_200_OK)

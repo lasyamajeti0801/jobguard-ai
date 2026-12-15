@@ -6,7 +6,7 @@ from typing import Any
 
 from rest_framework import serializers
 
-from apps.jobs.models import EmploymentType, JobPosting, SavedJob
+from apps.jobs.models import BulkJobBatch, EmploymentType, JobPosting, SavedJob
 from apps.jobs.services import RESPONSIBLE_AI_DISCLAIMER
 
 
@@ -101,3 +101,22 @@ class SavedJobSerializer(serializers.ModelSerializer):
 
     def validate_notes(self, value: Any) -> str:
         return str(value or "").strip()
+
+
+class BulkJobBatchSerializer(serializers.ModelSerializer):
+    """Serialize bulk job posting batch progress and summary."""
+
+    class Meta:
+        model = BulkJobBatch
+        fields = [
+            "id",
+            "filename",
+            "total_rows",
+            "processed_rows",
+            "failed_rows",
+            "status",
+            "error_summary",
+            "created_at",
+            "completed_at",
+        ]
+        read_only_fields = fields
